@@ -699,7 +699,7 @@ function Import-NotepadTweaks {
         return $false
     }
 
-    Write-Status -Status ACTION -Message "Checking for Notepad..."
+    Write-Status -Status ACTION -Message "Checking for Notepad..." -Indent 1
 
     $appxPackage = Get-AppxPackage -Name "Microsoft.WindowsNotepad" -ErrorAction SilentlyContinue
 

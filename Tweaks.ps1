@@ -242,9 +242,8 @@ try {
 
     # FIREWALL RULES
 
-    Write-Status -Status ACTION -Message "Processing Windows Firewall rules..."
-
     if ([Environment]::UserName -ne 'WDAGUtilityAccount') {
+        Write-Status -Status ACTION -Message "Processing Windows Firewall rules..."
         Add-FirewallRules
     }
 

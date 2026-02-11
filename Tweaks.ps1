@@ -277,7 +277,7 @@ try {
         $notepadResult = Import-NotepadTweaks @argParams
 
         if (-not $notepadResult) {
-            Write-Status -Status WARN -Message "Notepad tweak processing completed with one or more errors." -Indent 1
+            Write-Status -Status WARN -Message "Notepad tweak processing was skipped or completed with one or more errors." -Indent 1
         }
     }
     catch {

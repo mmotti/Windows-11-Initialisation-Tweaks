@@ -128,11 +128,11 @@ function Import-RegKeys {
                 return
             }
 
-            foreach ($profile in $profileList) {
+            foreach ($p in $profileList) {
                 # Try block primarily so we can have a "finally" to unload registry hives if necessary.
                 try {
-                    $sid = $profile.SID
-                    $profilePath = $profile.ProfileImagePath
+                    $sid = $p.SID
+                    $profilePath = $p.ProfileImagePath
 
                     $userHiveLoaded = $false
 
@@ -887,10 +887,10 @@ function Remove-OneDrive {
                             $currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
                             $otherUserProfiles = $profileList | Where-Object { $_.SID -ne $currentSid }
 
-                            foreach ($profile in $otherUserProfiles) {
+                            foreach ($p in $otherUserProfiles) {
 
-                                $sid = $profile.SID
-                                $profilePath = $profile.ProfileImagePath
+                                $sid = $p.SID
+                                $profilePath = $p.ProfileImagePath
                                 $userHiveLoaded = $false
 
                                 try {
@@ -1203,13 +1203,13 @@ function Get-ProfileList {
         return @()
     }
 
-    $filteredProfiles = foreach ($profile in $profileList) {
+    $filteredProfiles = foreach ($p in $profileList) {
 
-        $sid = $profile.PSChildName
+        $sid = $p.PSChildName
         $profilePath = $null
 
         try {
-            $profilePath = $profile.GetValue("ProfileImagePath", $null)
+            $profilePath = $p.GetValue("ProfileImagePath", $null)
             if ($null -eq $profilePath) {
                 continue
             }

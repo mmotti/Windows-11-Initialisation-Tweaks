@@ -257,7 +257,7 @@ try {
 
     # NOTEPAD SETTINGS (CURRENT USER)
 
-    Write-Status -Status ACTION -Message "Processing Notepad settings..." -Indent 1
+    Write-Status -Status ACTION -Message "Processing Notepad settings..."
     try {
 
         $notepadTweakPath = (Join-Path $global:g_scriptParentDir "assets\dat\WindowsNotepad\Settings.dat")

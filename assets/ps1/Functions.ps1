@@ -2,15 +2,15 @@ $script:BackedUpRegistryPaths = @()
 
 function Test-IsAdminElevated {
     return ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::
-            GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")
+        GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")
 }
 
 function Get-ElevatedTerminal {
 
     param(
-        [Parameter(Mandatory=$true)]
+        [Parameter(Mandatory = $true)]
         [hashtable]$OriginalParameters,
-        [Parameter(Mandatory=$true)]
+        [Parameter(Mandatory = $true)]
         [ValidateNotNullOrEmpty()]
         [string]$ScriptPath
     )
@@ -35,7 +35,7 @@ function Get-ElevatedTerminal {
     $additionalArgs = @()
 
     if ($OriginalParameters.Count -gt 0) {
-        foreach ($param in $OriginalParameters.GetEnumerator()){
+        foreach ($param in $OriginalParameters.GetEnumerator()) {
             $key = $param.Key
             $value = $param.Value
 
@@ -43,9 +43,11 @@ function Get-ElevatedTerminal {
                 if ($value.IsPresent) {
                     $additionalArgs += "-$key"
                 }
-            } elseif ($null -eq $value) {
+            }
+            elseif ($null -eq $value) {
                 $additionalArgs += "-$key"
-            } else {
+            }
+            else {
                 $formattedValue = "`"$value`""
                 $additionalArgs += "-$key", $formattedValue
             }
@@ -63,7 +65,8 @@ function Get-ElevatedTerminal {
             "powershell",
             "powershell.exe"
         ) + $baseArguments + $additionalArgs
-    } else {
+    }
+    else {
         $cmdToRun = "powershell.exe"
         $finalArgumentList = $baseArguments + $additionalArgs
     }
@@ -79,19 +82,19 @@ function Get-ElevatedTerminal {
 }
 
 function Import-RegKeys {
-    [CmdletBinding(DefaultParameterSetName='CurrentUser')]
+    [CmdletBinding(DefaultParameterSetName = 'CurrentUser')]
     param (
-        [Parameter(Mandatory=$true)]
+        [Parameter(Mandatory = $true)]
         [System.IO.FileInfo[]]$KeyArray,
 
-        [Parameter(ParameterSetName='AllUsers',
-        Mandatory=$false,
-        HelpMessage="Apply settings to all existing user accounts (excluding Default).")]
+        [Parameter(ParameterSetName = 'AllUsers',
+            Mandatory = $false,
+            HelpMessage = "Apply settings to all existing user accounts (excluding Default).")]
         [switch]$AllUsers,
 
-        [Parameter(ParameterSetName='DefaultUser',
-            Mandatory=$false,
-            HelpMessage="Apply settings to the Default User profile template for future new users.")]
+        [Parameter(ParameterSetName = 'DefaultUser',
+            Mandatory = $false,
+            HelpMessage = "Apply settings to the Default User profile template for future new users.")]
         [switch]$DefaultUser
     )
 
@@ -107,7 +110,7 @@ function Import-RegKeys {
         $global:g_RegistryTweaksEnabled = $false
     }
 
-    $validKeys = $KeyArray | Where-Object {$_.Name -match "\.reg$"}
+    $validKeys = $KeyArray | Where-Object { $_.Name -match "\.reg$" }
 
     if (!($validKeys)) {
         Write-Status -Status WARN "There we no valid .reg files provided to import." -Indent 1
@@ -146,7 +149,8 @@ function Import-RegKeys {
 
                         if (Get-UserRegistryHive -Load -HiveName HKU\$sid -HivePath $userRegHivePath) {
                             $userHiveLoaded = $true
-                        } else {
+                        }
+                        else {
                             throw "Unable to load registry hive for SID ($sid). Error: $($_.Exception.Message)"
                         }
                     }
@@ -177,7 +181,8 @@ function Import-RegKeys {
 
                             if ($LASTEXITCODE -ne 0) {
                                 throw "$($key.Name): $($result -replace '^ERROR:\s*', '')"
-                            } else {
+                            }
+                            else {
                                 Write-Status -Status OK -Message "$($key.Name)" -Indent 1
                             }
                         }
@@ -204,7 +209,7 @@ function Import-RegKeys {
             }
         }
 
-        {$_ -eq "CurrentUser" -or $_ -eq "DefaultUser"} {
+        { $_ -eq "CurrentUser" -or $_ -eq "DefaultUser" } {
 
             Write-Status -Status ACTION -Message "Starting registry import process (Mode: $_)."
 
@@ -214,16 +219,22 @@ function Import-RegKeys {
 
                     Write-Status -Status ACTION -Message "Attempting to load Default User hive..." -Indent 1
 
-                    $defaultHivePath = if ([string]::IsNullOrEmpty($global:g_DefaultUserCustomHive)) {Join-Path $env:SystemDrive "Users\Default\NTUSER.dat"} else {$global:g_DefaultUserCustomHive}
+                    $defaultHivePath = if ([string]::IsNullOrEmpty($global:g_DefaultUserCustomHive)) {
+                        Join-Path $env:SystemDrive "Users\Default\NTUSER.dat"
+                    }
+                    else {
+                        $global:g_DefaultUserCustomHive
+                    }
                     $defaultHiveLoaded = $false
 
                     if (!(Test-Path -Path "Registry::HKU\TempDefault")) {
                         if (Get-UserRegistryHive -Load -HiveName HKU\TempDefault -HivePath $defaultHivePath) {
                             $defaultHiveLoaded = $true
-                        } else {
-                             # Get-UserRegistryHive should write the specific error. We just need to stop.
-                             Write-Status -Status FAIL -Message "Failed to load Default User hive. Cannot proceed with registry imports for DefaultUser mode." -Indent 1
-                             return
+                        }
+                        else {
+                            # Get-UserRegistryHive should write the specific error. We just need to stop.
+                            Write-Status -Status FAIL -Message "Failed to load Default User hive. Cannot proceed with registry imports for DefaultUser mode." -Indent 1
+                            return
                         }
                     }
 
@@ -259,7 +270,8 @@ function Import-RegKeys {
 
                         if ($LASTEXITCODE -ne 0) {
                             Write-Status -Status FAIL -Message "$($key.Name): $($result -replace '^ERROR:\s*', '')" -Indent 1
-                        } else {
+                        }
+                        else {
                             Write-Status -Status OK -Message "$($key.Name)" -Indent 1
                         }
 
@@ -273,7 +285,8 @@ function Import-RegKeys {
                         }
                     }
                 }
-            } finally {
+            }
+            finally {
                 if ($_ -eq "DefaultUser" -and $defaultHiveLoaded) {
                     $null = Get-UserRegistryHive -Unload -HiveName HKU\TempDefault
                 }
@@ -289,7 +302,7 @@ function Import-RegKeys {
 function Copy-DefaultStartMenu {
     [CmdletBinding()]
     param (
-        [Parameter(Mandatory=$true)]
+        [Parameter(Mandatory = $true)]
         [ValidateNotNullOrEmpty()]
         [string]$Start2Path
     )
@@ -326,20 +339,20 @@ function Copy-DefaultStartMenu {
 }
 
 function Start-Debloat {
-    [CmdletBinding(DefaultParameterSetName='CurrentUser')]
+    [CmdletBinding(DefaultParameterSetName = 'CurrentUser')]
     param (
-        [Parameter(Mandatory=$true)]
+        [Parameter(Mandatory = $true)]
         [ValidateNotNullOrEmpty()]
         [string]$DebloatConfig,
 
-        [Parameter(ParameterSetName='AllUsers',
-        Mandatory=$false,
-        HelpMessage="Apply settings to all existing user accounts (excluding Default).")]
+        [Parameter(ParameterSetName = 'AllUsers',
+            Mandatory = $false,
+            HelpMessage = "Apply settings to all existing user accounts (excluding Default).")]
         [switch]$AllUsers,
 
-        [Parameter(ParameterSetName='DefaultUser',
-            Mandatory=$false,
-            HelpMessage="Apply settings to the Default User profile template for future new users.")]
+        [Parameter(ParameterSetName = 'DefaultUser',
+            Mandatory = $false,
+            HelpMessage = "Apply settings to the Default User profile template for future new users.")]
         [switch]$DefaultUser
     )
 
@@ -351,25 +364,33 @@ function Start-Debloat {
     }
 
     $debloatConfigContent = Get-Content -Path $DebloatConfig -ErrorAction SilentlyContinue |
-                            Sort-Object -Unique |
-                            ForEach-Object {$_.Trim(" *")} |
-                            Where-Object {![string]::IsNullOrEmpty($_)}
+    Sort-Object -Unique |
+    ForEach-Object { $_.Trim(" *") } |
+    Where-Object { ![string]::IsNullOrEmpty($_) }
 
     if (!$debloatConfigContent) {
         Write-Status -Status WARN -Message "No content was found within: $DebloatConfig"
         return
     }
 
-    $appxPackageArgs  = @{}
+    $appxPackageArgs = @{}
     if ($PSCmdlet.ParameterSetName -eq "AllUsers") {
         $appxPackageArgs.AllUsers = $true
     }
 
     $mode = switch ($PSCmdlet.ParameterSetName) {
-        "CurrentUser" {"Current User"}
-        "AllUsers" {"All Users"}
-        "DefaultUser" {"Default User"}
-        Default {$null}
+        "CurrentUser" {
+            "Current User"
+        }
+        "AllUsers" {
+            "All Users"
+        }
+        "DefaultUser" {
+            "Default User"
+        }
+        Default {
+            $null
+        }
     }
 
     Write-Status -Status ACTION -Message "Starting debloat process (Mode: $mode)..."
@@ -398,7 +419,8 @@ function Start-Debloat {
                         Write-Status -Status FAIL -Message "Failed to remove. Error: $($_.Exception.Message)" -Indent 1
                     }
                 }
-            } else {
+            }
+            else {
                 Write-Status -Status OK -Message "Not installed." -Indent 1
             }
         }
@@ -407,7 +429,7 @@ function Start-Debloat {
 
         if ($PSCmdlet.ParameterSetName -in ("AllUsers", "DefaultUser")) {
 
-            $provisionedPackages = Get-AppxProvisionedPackage -Online | Where-Object {$_.PackageName -like $appName}
+            $provisionedPackages = Get-AppxProvisionedPackage -Online | Where-Object { $_.PackageName -like $appName }
 
             if ($provisionedPackages) {
                 foreach ($package in $provisionedPackages) {
@@ -420,7 +442,8 @@ function Start-Debloat {
                         Write-Status -Status FAIL -Message "Failed to remove provisioned package. Error: $($_.Exception.Message)" -Indent 1
                     }
                 }
-            } else {
+            }
+            else {
                 Write-Status -Status OK -Message "Not provisioned." -Indent 1
             }
         }
@@ -430,7 +453,7 @@ function Start-Debloat {
 function Export-RegKeys {
     [CmdletBinding()]
     param (
-        [Parameter(Mandatory=$true)]
+        [Parameter(Mandatory = $true)]
         [ValidateNotNullOrEmpty()]
         [string]$KeyPath
     )
@@ -456,7 +479,7 @@ function Export-RegKeys {
 
             $keyRegPath = $_.Groups[1].Value
 
-            if($keyRegPath -notin $script:BackedUpRegistryPaths) {
+            if ($keyRegPath -notin $script:BackedUpRegistryPaths) {
 
                 $friendlyFileName = $keyRegPath -replace '^([A-Z]{3,4}):\\|\\', '$1-'
 
@@ -464,7 +487,8 @@ function Export-RegKeys {
 
                 if ($fileNameParts.Count -ge 4) {
                     $friendlyFileName = "$($fileNameParts[0..1] -join '-')...$($fileNameParts[-2..-1] -join '-').reg"
-                } else {
+                }
+                else {
                     $friendlyFileName = "${friendlyFileName}.reg"
                 }
 
@@ -472,7 +496,8 @@ function Export-RegKeys {
 
                 if ($LASTEXITCODE -eq 0) {
                     $script:BackedUpRegistryPaths += $_.Groups[1].Value
-                } else {
+                }
+                else {
                     return $false
                 }
             }
@@ -485,49 +510,61 @@ function Export-RegKeys {
 function Write-Status {
     [CmdletBinding()]
     param (
-        [Parameter(Mandatory=$true, Position=0)]
-        [ValidateSet("INFO", "ACTION", "OK", "FAIL", "WARN", IgnoreCase=$true)]
+        [Parameter(Mandatory = $true, Position = 0)]
+        [ValidateSet("INFO", "ACTION", "OK", "FAIL", "WARN", IgnoreCase = $true)]
         [string] $Status,
 
-        [Parameter(Mandatory=$true, Position=1)]
+        [Parameter(Mandatory = $true, Position = 1)]
         [ValidateNotNullOrEmpty()]
         [string] $Message,
 
         [int] $Indent = 0
     )
 
-        $okPrefix = "[OK]"
-        $failPrefix = "[FAIL]"
-        $warningPrefix = "[WARN]"
-        $actionPrefix = "[>>]"
-        $infoPrefix = "[i]"
+    $okPrefix = "[OK]"
+    $failPrefix = "[FAIL]"
+    $warningPrefix = "[WARN]"
+    $actionPrefix = "[>>]"
+    $infoPrefix = "[i]"
 
-        switch ($Status.ToUpperInvariant()) {
-            "ACTION" {$prefix=$actionPrefix;$colour="Blue"}
-            "OK" {$prefix=$okPrefix;$colour="Green"}
-            "FAIL" {$prefix=$failPrefix;$colour="Red"}
-            "WARN" {$prefix=$warningPrefix;$colour="Yellow"}
-            "INFO" {$prefix=$infoPrefix; $colour="White"}
-            default {$prefix=$null; $colour="White"}
+    switch ($Status.ToUpperInvariant()) {
+        "ACTION" {
+            $prefix = $actionPrefix; $colour = "Blue"
         }
-
-        if ($Indent -gt 0) {
-            Write-Host ("`t" * $Indent) -NoNewline
+        "OK" {
+            $prefix = $okPrefix; $colour = "Green"
         }
-
-        if ($prefix) {
-            Write-Host $prefix -ForegroundColor $colour -NoNewline
-            $Message = " $Message"
+        "FAIL" {
+            $prefix = $failPrefix; $colour = "Red"
         }
+        "WARN" {
+            $prefix = $warningPrefix; $colour = "Yellow"
+        }
+        "INFO" {
+            $prefix = $infoPrefix; $colour = "White"
+        }
+        default {
+            $prefix = $null; $colour = "White"
+        }
+    }
 
-        Write-Host $Message
+    if ($Indent -gt 0) {
+        Write-Host ("`t" * $Indent) -NoNewline
+    }
+
+    if ($prefix) {
+        Write-Host $prefix -ForegroundColor $colour -NoNewline
+        $Message = " $Message"
+    }
+
+    Write-Host $Message
 }
 
 function New-BackupDirectory {
 
     [CmdletBinding()]
     param (
-        [Parameter(Mandatory=$true)]
+        [Parameter(Mandatory = $true)]
         [ValidateNotNullOrEmpty()]
         [string]$BackupPath
     )
@@ -580,13 +617,15 @@ function Set-PowerPlan {
         # The current scheme is the desired scheme.
         if ($activeSchemeGUID -eq $desiredSchemeGUID) {
             Write-Status -Status OK -Message "`"$targetPlan`" already active." -Indent 1
-        # The current scheme is not the desired scheme.
-        } else {
+            # The current scheme is not the desired scheme.
+        }
+        else {
             Write-Status -Status ACTION -Message "Setting active power plan to: $targetPlan" -Indent 1
             powercfg /setactive $desiredSchemeGUID
             if ($LASTEXITCODE -ne 0) {
                 throw "An error occurred: $($_.Exception.Message)"
-            } else {
+            }
+            else {
                 Write-Status -Status OK -Message "Successfully applied `"$targetPlan`" power plan." -Indent 1
             }
         }
@@ -595,22 +634,25 @@ function Set-PowerPlan {
 
         try {
             $hasBattery = [bool](Get-CimInstance -ClassName Win32_Battery -ErrorAction Stop)
-        } catch {
+        }
+        catch {
             Write-Status -Status WARN -Message "It was not possible to determine whether a battery is present." -Indent 1
             Write-Status -Status WARN -Message "Skipping sleep mode modification (battery check failed)." -Indent 1
             # Return true as this is a mission critical issue.
             return $true
         }
-        
+
         # Disable sleep mode for machines that don't have a battery installed.
         if (!$hasBattery) {
             powercfg /change standby-timeout-ac 0
             if ($LASTEXITCODE -eq 0) {
                 Write-Status -Status OK -Message "Sleep mode disabled." -Indent 1
-            } else {
+            }
+            else {
                 throw "Unable to disable sleep mode."
             }
-        } else {
+        }
+        else {
             Write-Status -Status INFO -Message "Skipping sleep mode modification (battery detected)." -Indent 1
         }
 
@@ -624,32 +666,33 @@ function Set-PowerPlan {
 
 function Import-NotepadTweaks {
 
-    [CmdletBinding(DefaultParameterSetName='CurrentUser')]
+    [CmdletBinding(DefaultParameterSetName = 'CurrentUser')]
     param (
 
-        [Parameter(ParameterSetName='AllUsers',
-        Mandatory=$false,
-        HelpMessage="Apply settings to all existing user accounts (excluding Default).")]
+        [Parameter(ParameterSetName = 'AllUsers',
+            Mandatory = $false,
+            HelpMessage = "Apply settings to all existing user accounts (excluding Default).")]
         [switch]$AllUsers,
 
-        [Parameter(ParameterSetName='DefaultUser',
-            Mandatory=$false,
-            HelpMessage="Apply settings to the Default User profile template for future new users.")]
+        [Parameter(ParameterSetName = 'DefaultUser',
+            Mandatory = $false,
+            HelpMessage = "Apply settings to the Default User profile template for future new users.")]
         [switch]$DefaultUser,
 
-        [Parameter(Mandatory=$true,
-                    HelpMessage="Location of your tweaked settings file.")]
+        [Parameter(Mandatory = $true,
+            HelpMessage = "Location of your tweaked settings file.")]
         [ValidateNotNullOrEmpty()]
         [ValidateScript({
-            $fileName = Split-Path -Path $_ -Leaf
-            if ($fileName -eq 'settings.dat') {
-                $true
-            } else {
-                throw "The file specified by TweakPath must be named 'settings.dat'. Found: '$fileName'"
-            }
-        })]
+                $fileName = Split-Path -Path $_ -Leaf
+                if ($fileName -eq 'settings.dat') {
+                    $true
+                }
+                else {
+                    throw "The file specified by TweakPath must be named 'settings.dat'. Found: '$fileName'"
+                }
+            })]
         [string]$TweakPath
-        )
+    )
 
     if (!(Test-Path -Path $TweakPath -PathType Leaf)) {
         Write-Status -Status FAIL -Message "Path not found: $TweakPath" -Indent 1
@@ -673,22 +716,23 @@ function Import-NotepadTweaks {
         'AllUsers' {
             $targetBasePaths = Get-AllUserProfilePaths | ForEach-Object { Join-Path $_ "AppData\Local" }
             if ($targetBasePaths.Count -eq 0) {
-                 Write-Status -Status WARN -Message "No user profile paths found for AllUsers mode." -Indent 1
-                 return $false
+                Write-Status -Status WARN -Message "No user profile paths found for AllUsers mode." -Indent 1
+                return $false
             }
-             Write-Status -Status INFO -Message "Targeting $($targetBasePaths.Count) user profiles." -Indent 1
+            Write-Status -Status INFO -Message "Targeting $($targetBasePaths.Count) user profiles." -Indent 1
         }
         'DefaultUser' {
             $targetBasePaths += Join-Path "$env:SystemDrive\Users\Default" "AppData\Local"
             Write-Status -Status INFO -Message "Targeting Default User profile." -Indent 1
         }
-        'CurrentUser' { # Default case
+        'CurrentUser' {
+            # Default case
             $targetBasePaths += $env:LOCALAPPDATA
             Write-Status -Status INFO -Message "Targeting Current User profile." -Indent 1
         }
     }
 
-    $getNotepadProcess = {Get-Process -Name Notepad -ErrorAction SilentlyContinue}
+    $getNotepadProcess = { Get-Process -Name Notepad -ErrorAction SilentlyContinue }
 
     if (& $getNotepadProcess) {
 
@@ -700,7 +744,8 @@ function Import-NotepadTweaks {
         }
 
         Write-Status -Status OK -Message "Notepad process closed." -Indent 1
-    } else {
+    }
+    else {
         Write-Status -Status OK -Message "No Notepad process detected." -Indent 1
     }
 
@@ -729,24 +774,25 @@ function Import-NotepadTweaks {
     if ($errorCount -eq 0) {
         Write-Status -Status OK -Message "Notepad settings file copy process completed successfully." -Indent 1
         return $true
-    } else {
+    }
+    else {
         Write-Status -Status WARN -Message "Notepad settings file copy process failed for one or more users." -Indent 1
         return $false
     }
 }
 
 function Remove-OneDrive {
-    [CmdletBinding(DefaultParameterSetName='CurrentUser')]
+    [CmdletBinding(DefaultParameterSetName = 'CurrentUser')]
     param (
 
-        [Parameter(ParameterSetName='AllUsers',
-        Mandatory=$true,
-        HelpMessage="Search the HKCU hives for OneDrive installations.")]
+        [Parameter(ParameterSetName = 'AllUsers',
+            Mandatory = $true,
+            HelpMessage = "Search the HKCU hives for OneDrive installations.")]
         [switch]$AllUsers,
 
-        [Parameter(ParameterSetName='DefaultUser',
-            Mandatory=$true,
-            HelpMessage="Search the Default user's registry hive.")]
+        [Parameter(ParameterSetName = 'DefaultUser',
+            Mandatory = $true,
+            HelpMessage = "Search the Default user's registry hive.")]
         [switch]$DefaultUser
     )
 
@@ -760,15 +806,15 @@ function Remove-OneDrive {
     Write-Status -Status ACTION -Message "Looking for OneDrive (Mode: $mode)"
 
     $oneDriveInstallations = @(
-    "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe",
-    "HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe",
-    "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe",
-    "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe"
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe",
+        "HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe",
+        "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe",
+        "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe"
     ) | Sort-Object -Unique
 
     try {
         switch ($PSCmdlet.ParameterSetName) {
-            {$_ -eq "CurrentUser" -or $_ -eq "AllUsers"} {
+            { $_ -eq "CurrentUser" -or $_ -eq "AllUsers" } {
 
                 $mode = $_
 
@@ -796,12 +842,13 @@ function Remove-OneDrive {
                     }
                 }
 
-                $currentUserOneDriveInstallations = $oneDriveInstallations | Where-Object {$_ -match "^HKCU:" -and (Test-Path -Path $_)}
+                $currentUserOneDriveInstallations = $oneDriveInstallations | Where-Object { $_ -match "^HKCU:" -and (Test-Path -Path $_) }
 
                 if ($currentUserOneDriveInstallations) {
                     Write-Status -Status INFO -Message "OneDrive installation detected within HKCU (Mode: $mode)" -Indent 1
                     $currentUserOneDriveInstallations | ForEach-Object -Process $uninstallActionBlock
-                } else {
+                }
+                else {
                     Write-Status -Status OK -Message "No OneDrive installations detected within HKCU." -Indent 1
                 }
 
@@ -810,16 +857,17 @@ function Remove-OneDrive {
                     # First check for HKLM, run the uninstallers.
                     # Then check other user profiles for OneDrive entries and notify if found.
 
-                    $localMachineOneDriveInstallations = $oneDriveInstallations | Where-Object {$_ -match "^HKLM:" -and (Test-Path -Path $_)}
+                    $localMachineOneDriveInstallations = $oneDriveInstallations | Where-Object { $_ -match "^HKLM:" -and (Test-Path -Path $_) }
 
                     if ($localMachineOneDriveInstallations) {
                         Write-Status -Status INFO -Message "OneDrive installation detected within HKLM (Mode: $mode)" -Indent 1
                         $localMachineOneDriveInstallations | ForEach-Object -Process $uninstallActionBlock
-                    } else {
+                    }
+                    else {
                         Write-Status -Status OK -Message "No OneDrive installations detected within HKLM." -Indent 1
                     }
 
-                    $oneDriveHKCUPathsToCheck = $oneDriveInstallations | Where-Object {$_ -match "^HKCU:"}
+                    $oneDriveHKCUPathsToCheck = $oneDriveInstallations | Where-Object { $_ -match "^HKCU:" }
 
                     if ($oneDriveHKCUPathsToCheck) {
 
@@ -837,7 +885,7 @@ function Remove-OneDrive {
                             }
 
                             $currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-                            $otherUserProfiles = $profileList | Where-Object {$_.SID -ne $currentSid}
+                            $otherUserProfiles = $profileList | Where-Object { $_.SID -ne $currentSid }
 
                             foreach ($profile in $otherUserProfiles) {
 
@@ -857,7 +905,8 @@ function Remove-OneDrive {
 
                                         if (Get-UserRegistryHive -Load -HiveName HKU\$sid -HivePath $userRegHivePath) {
                                             $userHiveLoaded = $true
-                                        } else {
+                                        }
+                                        else {
                                             throw "Unable to load registry hive for SID ($sid). Error: $($_.Exception.Message)"
                                         }
                                     }
@@ -873,9 +922,11 @@ function Remove-OneDrive {
                                                 $sidObject = [System.Security.Principal.SecurityIdentifier]::new($sid)
                                                 $ntAccount = $sidObject.Translate([System.Security.Principal.NTAccount])
                                                 $userIdentifier = $ntAccount.Value
-                                            } catch [System.Security.Principal.IdentityNotMappedException]{
+                                            }
+                                            catch [System.Security.Principal.IdentityNotMappedException] {
                                                 # Unable to map sid to NT account. Just catch but don't do anything.
-                                            } catch {
+                                            }
+                                            catch {
                                                 Write-Status -Status WARN -Message "Unexpected error translating SID ($sid): $($_.Exception.Message)" -Indent 1
                                             }
 
@@ -897,7 +948,8 @@ function Remove-OneDrive {
 
                             if ($foundOneDriveForOthers) {
                                 Write-Status -Status WARN -Message "You will need to run this script in the other user contexts to remove OneDrive fully." -Indent 1
-                            } else {
+                            }
+                            else {
                                 Write-Status -Status OK -Message "OneDrive has not been detected in any other user profiles." -Indent 1
                             }
                         }
@@ -912,7 +964,12 @@ function Remove-OneDrive {
 
                     $oneDriveKeyValue = "OneDriveSetup"
                     $defaultUserRunPath = "Registry::HKU\TempDefault\Software\Microsoft\Windows\CurrentVersion\Run"
-                    $defaultHivePath = if ([string]::IsNullOrEmpty($global:g_DefaultUserCustomHive)) {Join-Path $env:SystemDrive "Users\Default\NTUSER.dat"} else {$global:g_DefaultUserCustomHive}
+                    $defaultHivePath = if ([string]::IsNullOrEmpty($global:g_DefaultUserCustomHive)) {
+                        Join-Path $env:SystemDrive "Users\Default\NTUSER.dat"
+                    }
+                    else {
+                        $global:g_DefaultUserCustomHive
+                    }
                     $defaultHiveLoaded = $false
 
                     Write-Status -Status ACTION -Message "Loading the Default user's registry hive..." -Indent 1
@@ -921,13 +978,14 @@ function Remove-OneDrive {
                         if (Get-UserRegistryHive -Load -HiveName HKU\TempDefault -HivePath $defaultHivePath) {
                             $defaultHiveLoaded = $true
                             Write-Status -Status OK -Message "Hive loaded successfully." -Indent 1
-                        } else {
+                        }
+                        else {
                             Write-Status -Status FAIL -Message "Unable to continue searching for OneDrive without hive loaded." -Indent 1
                             return
                         }
                     }
 
-                    $oneDriveDefaultUserSetup =  Get-ItemProperty -Path $defaultUserRunPath -Name $oneDriveKeyValue -ErrorAction SilentlyContinue
+                    $oneDriveDefaultUserSetup = Get-ItemProperty -Path $defaultUserRunPath -Name $oneDriveKeyValue -ErrorAction SilentlyContinue
 
                     if ($oneDriveDefaultUserSetup) {
                         try {
@@ -938,7 +996,8 @@ function Remove-OneDrive {
                         catch {
                             throw "Failed to remove $oneDriveKeyValue"
                         }
-                    } else {
+                    }
+                    else {
                         Write-Status -Status OK -Message "No `"$oneDriveKeyValue`" detected in the default user's registry hive." -Indent 1
                     }
                 }
@@ -961,30 +1020,30 @@ function Remove-OneDrive {
 
 function Get-UserRegistryHive {
 
-    [CmdletBinding(DefaultParameterSetName='Load')] # Default set is Load
+    [CmdletBinding(DefaultParameterSetName = 'Load')] # Default set is Load
     param (
         # --- Parameter Set: Load ---
-        [Parameter(Mandatory=$true,
-                   ParameterSetName='Load',
-                   HelpMessage="Loads the specified registry hive.")]
+        [Parameter(Mandatory = $true,
+            ParameterSetName = 'Load',
+            HelpMessage = "Loads the specified registry hive.")]
         [switch]$Load,
 
-        [Parameter(Mandatory=$true,
-                   ParameterSetName='Load',
-                   HelpMessage="The temporary name to assign the loaded hive under HKU (e.g., TempDefault).")]
+        [Parameter(Mandatory = $true,
+            ParameterSetName = 'Load',
+            HelpMessage = "The temporary name to assign the loaded hive under HKU (e.g., TempDefault).")]
         [ValidateNotNullOrEmpty()]
         [string]$HivePath,
 
         # --- Parameter Set: Unload ---
-        [Parameter(Mandatory=$true,
-                   ParameterSetName='Unload',
-                   HelpMessage="Unloads the specified registry hive.")]
+        [Parameter(Mandatory = $true,
+            ParameterSetName = 'Unload',
+            HelpMessage = "Unloads the specified registry hive.")]
         [switch]$Unload,
 
         # --- Common Parameter (Available in BOTH sets) ---
 
-        [Parameter(Mandatory=$true,
-                   HelpMessage="The temporary name to assign the loaded hive under HKU (e.g., TempDefault).")]
+        [Parameter(Mandatory = $true,
+            HelpMessage = "The temporary name to assign the loaded hive under HKU (e.g., TempDefault).")]
         [ValidateNotNullOrEmpty()]
         [string]$HiveName
     )
@@ -1050,13 +1109,15 @@ function Get-UserRegistryHive {
                 return $false
             }
         }
-        Default {return $false}
+        Default {
+            return $false
+        }
     }
 }
 
 function Stop-Explorer {
 
-    $getExplorerProcess = {Get-Process -Name "explorer" -ErrorAction SilentlyContinue}
+    $getExplorerProcess = { Get-Process -Name "explorer" -ErrorAction SilentlyContinue }
 
     if (& $getExplorerProcess) {
 
@@ -1067,7 +1128,8 @@ function Stop-Explorer {
         if ($LASTEXITCODE -eq 0) {
             Write-Status -Status OK -Message "Explorer stopped." -Indent 1
             return $true
-        } else {
+        }
+        else {
             Write-Status -Status FAIL -Message "Failed to stop explorer." -Indent 1
             return $false
         }
@@ -1078,7 +1140,7 @@ function Stop-Explorer {
 
 function Wait-RegeditExit {
 
-    $getRegeditProcess = {Get-Process -Name regedit -ErrorAction SilentlyContinue}
+    $getRegeditProcess = { Get-Process -Name regedit -ErrorAction SilentlyContinue }
 
     if (& $getRegeditProcess) {
         Write-Status -Status WARN -Message "Please close regedit (ALT+TAB) to the window." -Indent 1
@@ -1089,6 +1151,7 @@ function Wait-RegeditExit {
     }
 }
 
+<#
 function Start-Explorer {
     [CmdletBinding()]
     param (
@@ -1121,6 +1184,7 @@ function Start-Explorer {
 
     Write-Status -Status OK -Message "Explorer restarted." -Indent 1
 }
+#>
 
 function Get-ProfileList {
 
@@ -1131,23 +1195,26 @@ function Get-ProfileList {
     try {
         $profileList = Get-ChildItem "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList" -ErrorAction Stop
         if ($null -eq $profileList) {
-           return @()
+            return @()
         }
-   }
-   catch {
-       Write-Status -Status FAIL -Message "Unable to query user sids." -Indent 1
-       return @()
-   }
+    }
+    catch {
+        Write-Status -Status FAIL -Message "Unable to query user sids." -Indent 1
+        return @()
+    }
 
-   $filteredProfiles = foreach ($profile in $profileList) {
+    $filteredProfiles = foreach ($profile in $profileList) {
 
         $sid = $profile.PSChildName
         $profilePath = $null
 
         try {
             $profilePath = $profile.GetValue("ProfileImagePath", $null)
-            if ($null -eq $profilePath) {continue}
-        } catch {
+            if ($null -eq $profilePath) {
+                continue
+            }
+        }
+        catch {
             Write-Status -Status WARN -Message "Could not read ProfileImagePath for SID $sid. Error: $($_.Exception.Message)" -Indent 1
             continue
         }
@@ -1170,14 +1237,14 @@ function Get-ProfileList {
             SID              = $sid
             ProfileImagePath = $profilePath
         }
-   }
+    }
 
-   if ($null -eq $filteredProfiles -or $filteredProfiles.Count -eq 0) {
-       Write-Status -Status FAIL -Message "No sids were returned." -Indent 1
-       return @()
-   }
+    if ($null -eq $filteredProfiles -or $filteredProfiles.Count -eq 0) {
+        Write-Status -Status FAIL -Message "No sids were returned." -Indent 1
+        return @()
+    }
 
-   return $filteredProfiles
+    return $filteredProfiles
 }
 
 function Get-AllUserSids {
@@ -1185,7 +1252,7 @@ function Get-AllUserSids {
 }
 
 function Get-AllUserProfilePaths {
-   return Get-ProfileList | Select-Object -ExpandProperty ProfileImagePath
+    return Get-ProfileList | Select-Object -ExpandProperty ProfileImagePath
 }
 
 function Get-ActiveUserSessionCount {
@@ -1198,7 +1265,9 @@ function Get-ActiveUserSessionCount {
     try {
         $null = Get-Command -Name quser -ErrorAction Stop
         $quserOutputLines = quser /server:$env:COMPUTERNAME 2>&1
-        if (!$?) { throw }
+        if (!$?) {
+            throw
+        }
         # Skip the header row and return count of active sessions.
         return @($quserOutputLines | Select-Object -Skip 1).Count
     }
@@ -1208,9 +1277,15 @@ function Get-ActiveUserSessionCount {
         while ($true) {
             $result = Read-Host "[>>] Confirm that you are the only logged-in user (Y/N)"
             switch ($result) {
-                {$_ -match "Y(es)?"} {return 1 }
-                {$_ -match "N(o)?"} {return 100}
-                Default {continue}
+                { $_ -match "Y(es)?" } {
+                    return 1
+                }
+                { $_ -match "N(o)?" } {
+                    return 100
+                }
+                Default {
+                    continue
+                }
             }
         }
     }
@@ -1219,7 +1294,7 @@ function Get-ActiveUserSessionCount {
 function Remove-PublicDesktopShortcuts {
     [CmdletBinding()]
     param (
-        [Parameter(Mandatory=$true)]
+        [Parameter(Mandatory = $true)]
         [array]$ShortcutArray
     )
 
@@ -1239,7 +1314,8 @@ function Remove-PublicDesktopShortcuts {
                 Write-Status -Status FAIL -Message "Failed to remove $_" -Indent 1
             }
         }
-    } else {
+    }
+    else {
         Write-Status -Status OK -Message "There are no shortcuts to remove." -Indent 1
     }
 }

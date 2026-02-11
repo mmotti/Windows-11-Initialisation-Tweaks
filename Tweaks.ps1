@@ -40,43 +40,45 @@
     Ensure the 'assets' folder structure exists relative to the script.
 #>
 
-[CmdletBinding(DefaultParameterSetName='CurrentUser')] # Define the default behavior set
+[CmdletBinding(DefaultParameterSetName = 'CurrentUser')] # Define the default behaviour set
 param(
-    # --- Parameter Set: All Users ---
-    [Parameter(ParameterSetName='AllUsers',
-               Mandatory=$false,
-               HelpMessage="Apply settings to all existing user accounts (excluding Default).")]
+    # Parameter Set: All Users
+    [Parameter(ParameterSetName = 'AllUsers',
+        Mandatory = $false,
+        HelpMessage = "Apply settings to all existing user accounts (excluding Default).")]
     [switch]$AllUsers,
 
-    # --- Parameter Set: Default User ---
-    [Parameter(ParameterSetName='DefaultUser',
-               Mandatory=$false,
-               HelpMessage="Apply settings to the Default User profile template for future new users.")]
+    # Parameter Set: Default User
+    [Parameter(ParameterSetName = 'DefaultUser',
+        Mandatory = $false,
+        HelpMessage = "Apply settings to the Default User profile template for future new users.")]
     [switch]$DefaultUser,
-    [Parameter(ParameterSetName='DefaultUser',
-               Mandatory=$false,
-               HelpMessage="Specify a custom path for a default user hive.")]
-    [ValidateNotNullOrEmpty()] # Prevent the user from being able to provide an empty or null string as an argument.
+    [Parameter(ParameterSetName = 'DefaultUser',
+        Mandatory = $false,
+        HelpMessage = "Specify a custom path for a default user hive.")]
+
+    # Prevent the user from being able to provide an empty or null string as an argument.
+    [ValidateNotNullOrEmpty()]
     [string]$DefaultUserCustomHive = $null,
 
-    # --- Common Parameter (Available in ALL sets, including the default 'CurrentUser' set) ---
-    [Parameter(Mandatory=$false, HelpMessage="Enable or disable backups.")]
+    # Common Parameter (Available in ALL sets, including the default 'CurrentUser' set)
+    [Parameter(Mandatory = $false, HelpMessage = "Enable or disable backups.")]
     [bool]$EnableBackups = $true,
-    [Parameter(Mandatory=$false, HelpMessage="Debloat apps listed within the configuration file.")]
+    [Parameter(Mandatory = $false, HelpMessage = "Debloat apps listed within the configuration file.")]
     [switch]$Debloat,
-    [Parameter(Mandatory=$false, HelpMessage="Disable waiting on exit.")]
+    [Parameter(Mandatory = $false, HelpMessage = "Disable waiting on exit.")]
     [switch]$NoWait
 )
 
 Clear-Host
 
-# ==================== CHECK CONSOLE PROCESS ====================
+# CHECK CONSOLE PROCESS
 
 if (([Environment]::Is64BitOperatingSystem) -and -not ([Environment]::Is64BitProcess)) {
     throw "Please use the standard PowerShell or Terminal application (not the x86 version)."
 }
 
-# ==================== ASSETS CHECK ====================
+# CHECK ASSET EXISTENCE
 
 $scriptPath = $MyInvocation.MyCommand.Path
 $scriptParentDir = Split-Path $scriptPath -Parent
@@ -90,30 +92,29 @@ $ps1Path, $ps1Functions | ForEach-Object {
     }
 }
 
-# ==================== IMPORTS ====================
-
-# Fail here if we can't import the functions otherwise the rest
-# of the script will fail.
+# FUNCTION IMPORT
 
 try {
     . $ps1Functions
-} catch {
+}
+catch {
     Write-Status -Status FAIL -Message $_.Exception.Message
     exit 1
 }
 
-# ==================== OBTAIN ELEVATION ====================
+# ELEVATE TERMINAL
 
 try {
     Get-ElevatedTerminal -OriginalParameters $PSBoundParameters -ScriptPath $scriptPath
-} catch {
+}
+catch {
     Write-Status -Status FAIL -Message $_.Exception.Message
     exit 1
 }
 
-# ==================== MAIN SCRIPT BODY ====================
+# MAIN SCRIPT BODY
 
-# Use a try block we can make use of finally.
+# Try wrapper so we can make use of finally.
 try {
 
     $global:g_scriptPath = $scriptPath
@@ -134,12 +135,11 @@ try {
     $global:g_BackupsEnabled = $EnableBackups
     $global:g_BackupDirectory = (Join-Path $global:g_scriptParentDir "backups\$(Get-date -Format 'dd-MM-yy_HH-mm-ss')")
 
-    # ==================== PREREQUISITES CHECK ====================
+    # PRE-REQUISITES CHECK
 
     write-Status -Status ACTION -Message "Running prerequisite checks..."
 
-    # Check for Windows 11.
-
+    # Are we running Windows 11?
     if ([System.Environment]::OSVersion.Version.Build -lt 22000) {
         throw "Windows 11 is required for this script to run."
     }
@@ -160,20 +160,25 @@ try {
         }
     }
 
-    # ==================== BACKUP INITIALISATION ====================
+    # INITIALISE BACKUPS
 
     if ($global:g_BackupsEnabled -eq $true) {
-        # Initialise the backup folders.
+        # Initialise the backup folders for the script run.
         New-BackupDirectory -BackupPath $global:g_BackupDirectory
     }
 
-    # ==================== STOP EXPLORER ====================
+    # STOP EXPLORER
 
     $explorerStopSuccess = Stop-Explorer
 
-    # ==================== REGISTRY TWEAKS ====================
+    if (!$explorerStopSuccess) {
+        Write-Status -Status WARN -Message "Explorer could not be stopped. Registry tweaks will be skipped." -Indent 1
+    }
 
-    if ($global:g_RegistryTweaksEnabled -eq $true) {
+    # PERFORM REGISTRY TWEAKS
+    # Skipped if explorer could not be stopped.
+
+    if ($global:g_RegistryTweaksEnabled -eq $true -and $explorerStopSuccess -eq $true) {
 
         Write-Status -Status ACTION -Message "Starting registry tweaks..."
 
@@ -185,14 +190,15 @@ try {
 
         if ($global:g_DefaultUserOnly) {
             $argParams.DefaultUser = $true
-        } elseif ($global:g_AllUsers) {
+        }
+        elseif ($global:g_AllUsers) {
             $argParams.AllUsers = $true
         }
 
         Import-RegKeys @argParams
     }
 
-    # ==================== Start Menu ====================
+    # APPLY A CLEAN START MENU
 
     if ($global:g_DefaultUserOnly) {
 
@@ -203,7 +209,7 @@ try {
         }
     }
 
-    # ==================== DEBLOAT ====================
+    # RUN DEBLOAT
 
     if ($Debloat) {
 
@@ -215,7 +221,8 @@ try {
 
             if ($global:g_DefaultUserOnly) {
                 $argParams.DefaultUser = $true
-            } elseif ($global:g_AllUsers) {
+            }
+            elseif ($global:g_AllUsers) {
                 $argParams.AllUsers = $true
             }
 
@@ -223,10 +230,9 @@ try {
         }
     }
 
-    # ==================== SET APPROPRIATE POWER PLAN ====================
+    # SET APPROPRIATE POWER PLAN
 
-    # Balanced for X3D, High Performance otherwise.
-    # Disable sleep whilst AC powered if target plan is balanced.
+    # Target: Balanced
 
     Write-Status -Status ACTION -Message "Setting appropriate power plan..."
 
@@ -234,7 +240,7 @@ try {
         Write-Status -Status FAIL -Message "Power plan change failed." -Indent 1
     }
 
-    # ==================== ENABLE FEATURES ====================
+    # FIREWALL RULES
 
     Write-Status -Status ACTION -Message "Processing Windows Firewall rules..."
 
@@ -242,7 +248,7 @@ try {
         Add-FirewallRules
     }
 
-    # ==================== REMOVE SHORTCUTS ====================
+    # PUBLIC DESKTOP SHORTCUTS
 
     $publicDesktopShortcuts = @(
         'Microsoft Edge.lnk'
@@ -250,7 +256,7 @@ try {
 
     Remove-PublicDesktopShortcuts -ShortcutArray $publicDesktopShortcuts
 
-    # ==================== NOTEPAD SETTINGS (CURRENT USER) ====================
+    # NOTEPAD SETTINGS (CURRENT USER)
 
     Write-Status -Status ACTION -Message "Processing Notepad settings..." -Indent 1
     try {
@@ -264,7 +270,8 @@ try {
 
         if ($global:g_DefaultUserOnly) {
             $argParams.DefaultUser = $true
-        } elseif ($global:g_AllUsers) {
+        }
+        elseif ($global:g_AllUsers) {
             $argParams.AllUsers = $true
         }
 
@@ -278,7 +285,7 @@ try {
         Write-Status -Status FAIL -Message "Failed to apply Notepad tweaks. Error: $($_.Exception.Message)" -Indent 1
     }
 
-    # ==================== REMOVE ONEDRIVE ====================
+    # ONEDRIVE REMOVAL
 
     # Modes:
     # CurrentUser: Only run HKCU uninstallers.
@@ -289,47 +296,48 @@ try {
 
     if ($global:g_DefaultUserOnly) {
         $argParams.DefaultUser = $true
-    } elseif ($global:g_AllUsers) {
+    }
+    elseif ($global:g_AllUsers) {
         $argParams.AllUsers = $true
     }
 
     Remove-OneDrive @argParams
 
-    # ==================== RESURRECT EXPLORER ====================
+    # RESURRECT EXPLORER
 
-    # A little bit of error handling as there's currently a bug or "feature" within Windows Sandbox (insider build)
-    # where taskkill permissions are denied. If we can't keep explorer killed whilst registry tweaks are applied, some
-    # settings won't stick (such as small icons).
+    if ($explorerStopSuccess) {
+        Start-Process -FilePath "explorer.exe"
+    }
 
-    Start-Explorer -ExplorerStoppedSuccessfully $explorerStopSuccess
-
-    # ==================== APPLY WALLPAPER CHANGES ====================
+    # APPLY WALLPAPER CHANGES
 
     if (Update-Wallpaper) {
         Write-Status -Status OK -Message "Wallpaper applied." -Indent 1
-    } else {
+    }
+    else {
         Write-Status -Status FAIL -Message "Failed to apply wallpaper." -Indent 1
     }
 
-    # ==================== REFRESH DESKTOP ====================
+    # REFRESH DESKTOP
     Write-Status -Status ACTION -Message "Updating the desktop..."
     Update-Desktop
-} catch {
+}
+catch {
     Write-Status -Status FAIL -Message $_.Exception.Message -Indent 1
     exit 1
-} finally {
-     # ==================== CLEAN-UP ====================
-     Get-Variable -Scope Global -ErrorAction SilentlyContinue | Where-Object {$_.Name -like "g_*"} | ForEach-Object {$_ | Remove-Variable -ErrorAction SilentlyContinue}
-     # ==================== DONE ====================
-
-     Write-Host
-     Write-Status -Status OK -Message "Script execution complete."
-
-     if (!$NoWait) {
-         Write-Host
-         Write-Status -Status INFO -Message "Press any key to continue..."
-         $null = $host.UI.RawUI.ReadKey("NoEcho, IncludeKeyDown")
-     }
 }
+finally {
+    # SCRIPT CLEAN-UP
+    Get-Variable -Scope Global -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "g_*" } | ForEach-Object { $_ | Remove-Variable -ErrorAction SilentlyContinue }
 
+    # SCRIPT COMPLETE
 
+    Write-Host
+    Write-Status -Status OK -Message "Script execution complete."
+
+    if (!$NoWait) {
+        Write-Host
+        Write-Status -Status INFO -Message "Press any key to continue..."
+        $null = $host.UI.RawUI.ReadKey("NoEcho, IncludeKeyDown")
+    }
+}

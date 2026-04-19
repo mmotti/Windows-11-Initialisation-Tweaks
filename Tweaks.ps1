@@ -230,16 +230,6 @@ try {
         }
     }
 
-    # SET APPROPRIATE POWER PLAN
-
-    # Target: Balanced
-
-    Write-Status -Status ACTION -Message "Setting appropriate power plan..."
-
-    if (!(Set-PowerPlan)) {
-        Write-Status -Status FAIL -Message "Power plan change failed." -Indent 1
-    }
-
     # FIREWALL RULES
 
     if ([Environment]::UserName -ne 'WDAGUtilityAccount') {

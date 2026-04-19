@@ -18,7 +18,6 @@ Microsoft.Windows.DevHome
 Microsoft.WindowsCommunicationsApps
 Microsoft.WindowsFeedbackHub
 Microsoft.WindowsMaps
-Microsoft.XboxGamingOverlay
 Microsoft.YourPhone
 Microsoft.ZuneMusic
 Microsoft.ZuneVideo

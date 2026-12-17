@@ -1356,6 +1356,49 @@ function Add-FirewallRules {
     }
 }
 
+function Enable-MicrosoftUpdate {
+    # Turns on Settings > Windows Update > Advanced options >
+    # "Receive updates for other Microsoft products".
+    # Two steps are needed: register the service (this enables the feature) and
+    # set the registry value (this only makes the toggle in Settings show it).
+    [CmdletBinding()]
+    param ()
+
+    # Microsoft Update's fixed service ID.
+    $muServiceId = '7971f918-a847-4430-9279-4a52d1efe18d'
+    # Where Settings reads the toggle's state from.
+    $uxSettingsKey = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
+
+    Write-Status -Status ACTION -Message "Enabling updates for other Microsoft products..."
+
+    # Register Microsoft Update with the Windows Update agent.
+    try {
+        $serviceManager = New-Object -ComObject Microsoft.Update.ServiceManager
+        # Flags: 7 = allow pending registration (finishes later if offline) +
+        # allow online registration + register with Automatic Updates.
+        $null = $serviceManager.AddService2($muServiceId, 7, '')
+        Write-Status -Status OK -Message "Microsoft Update service registered." -Indent 1
+    }
+    catch {
+        Write-Status -Status FAIL -Message "Failed to register Microsoft Update service. Error: $($_.Exception.Message)" -Indent 1
+        # Stop here so the toggle isn't set to ON when nothing was registered.
+        return
+    }
+
+    # Set the value Settings reads, so the toggle shows ON.
+    # Settings picks this up next time it's opened.
+    try {
+        if (-not (Test-Path $uxSettingsKey)) {
+            $null = New-Item -Path $uxSettingsKey -Force
+        }
+        Set-ItemProperty -Path $uxSettingsKey -Name 'AllowMUUpdateService' -Value 1 -Type DWord -Force
+        Write-Status -Status OK -Message "Settings toggle updated." -Indent 1
+    }
+    catch {
+        Write-Status -Status FAIL -Message "Failed to set AllowMUUpdateService. Error: $($_.Exception.Message)" -Indent 1
+    }
+}
+
 # ==================== SYSTEM UTILITIES ====================
 
 Add-Type @"

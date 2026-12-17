@@ -292,6 +292,10 @@ try {
 
     Remove-OneDrive @argParams
 
+    # ENABLE MS UPDATE
+
+    Enable-MicrosoftUpdate
+
     # RESURRECT EXPLORER
 
     if ($explorerStopSuccess) {

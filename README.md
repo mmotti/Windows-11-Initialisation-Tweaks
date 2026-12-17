@@ -45,6 +45,7 @@ This script performs a range of actions, including:
     *   Disables sleep mode on AC power if no battery is detected.
     *   Disables Fast Startup.
     *   Enables RDP (registry settings and firewall rules).
+    *   Enables "Receive updates for other Microsoft Products".
     *   Disables Windows Update Delivery Optimization (P2P downloads).
     *   Enable long paths (remove MAX_PATH limitations).
 *   **Debloating & Cleanup (Optional):**

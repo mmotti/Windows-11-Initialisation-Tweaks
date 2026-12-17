@@ -22,6 +22,8 @@ This script performs a range of actions, including:
     *   Enables "Show Clock in Notification Centre".
     *   Adds "This PC" icon to the desktop and sets icons to small.
     *   Configures File Explorer (show hidden files/extensions, hide recent/frequent items, open to This PC).
+    *   Enables "Use the modern run dialogue".
+    *   Enables "End task in taskbar by right click".
 *   **Privacy & Annoyances:**
     *   Disables automatic installation of recommended Windows Store apps.
     *   Disables various tracking and advertising features (activity history, advertising ID, tailored experiences, diagnostic data, etc.).

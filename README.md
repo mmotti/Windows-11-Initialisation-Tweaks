@@ -46,6 +46,7 @@ This script performs a range of actions, including:
     *   Disables Fast Startup.
     *   Enables RDP (registry settings and firewall rules).
     *   Disables Windows Update Delivery Optimization (P2P downloads).
+    *   Enable long paths (remove MAX_PATH limitations).
 *   **Debloating & Cleanup (Optional):**
     *   Removes specified AppX packages (see [assets/txt/debloat.txt](assets/txt/debloat.txt)) using the [`-Debloat`](#debloating) switch.
     *   Removes the Microsoft Edge shortcut from the Public Desktop.

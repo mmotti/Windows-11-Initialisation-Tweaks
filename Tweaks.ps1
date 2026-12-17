@@ -144,6 +144,13 @@ try {
         throw "Windows 11 is required for this script to run."
     }
 
+    # Make sure we're running as the signed-in user (not elevated with another admin's credentials).
+    # Only matters in Current User mode; -AllUsers and -DefaultUser target profiles directly.
+
+    if (!$global:g_DefaultUserOnly -and !$global:g_AllUsers -and !(Test-IsInteractiveUser)) {
+        throw "The script is elevated as a different account than the signed-in user. Run it from an administrator account, or use -AllUsers / -DefaultUser."
+    }
+
     # Check for whether to enable backups or not.
     # Disable if running in Windows Sandbox as read-only access and... it's a sandbox.
 

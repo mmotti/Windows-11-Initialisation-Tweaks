@@ -5,6 +5,37 @@ function Test-IsAdminElevated {
         GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")
 }
 
+function Test-IsInteractiveUser {
+    # Check that the script is running in the logged-in user's context.
+    # After elevation as a standard user there's a chance that the script will
+    # be running under an admin's context instead of the user.
+
+    # Compare the owner of the explorer process running in this script's session 
+    # against the account that is running the script.
+
+    # The account (SID) this script is running as.
+    $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+
+    # The session this script is running in. Elevation keeps the same session, so the
+    # Explorer in this session belongs to the person at the screen.
+    $sessionId = (Get-Process -Id $PID).SessionId
+
+    # Find Explorer in this session only (ignores other users' sessions on the same PC).
+    $explorer = Get-CimInstance -ClassName Win32_Process `
+        -Filter "Name = 'explorer.exe' AND SessionId = $sessionId" -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+
+    # No Explorer running (e.g. Windows Sandbox at logon), so nothing to compare.
+    if (!$explorer) {
+        return $true
+    }
+
+    # The account that owns Explorer, i.e. the signed-in user.
+    $ownerSid = (Invoke-CimMethod -InputObject $explorer -MethodName GetOwnerSid).Sid
+
+    return ($ownerSid -eq $currentSid)
+}
+
 function Get-ElevatedTerminal {
 
     param(

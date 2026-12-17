@@ -62,8 +62,8 @@ param(
     [string]$DefaultUserCustomHive = $null,
 
     # Common Parameter (Available in ALL sets, including the default 'CurrentUser' set)
-    [Parameter(Mandatory = $false, HelpMessage = "Enable or disable backups.")]
-    [bool]$EnableBackups = $true,
+    [Parameter(Mandatory = $false, HelpMessage = "Disable registry backups.")]
+    [switch]$NoBackups,
     [Parameter(Mandatory = $false, HelpMessage = "Debloat apps listed within the configuration file.")]
     [switch]$Debloat,
     [Parameter(Mandatory = $false, HelpMessage = "Disable waiting on exit.")]
@@ -132,7 +132,7 @@ try {
     }
 
     $global:g_RegistryTweaksEnabled = $true
-    $global:g_BackupsEnabled = $EnableBackups
+    $global:g_BackupsEnabled = !$NoBackups
     $global:g_BackupDirectory = (Join-Path $global:g_scriptParentDir "backups\$(Get-date -Format 'dd-MM-yy_HH-mm-ss')")
 
     # PRE-REQUISITES CHECK

@@ -127,9 +127,9 @@ These options change the *scope* of where the tweaks are applied:
 
 #### Misc Options
 
-*   **`-EnableBackups $false`**: Disables the automatic registry backup creation. **Use with caution.** (Backups are automatically disabled in Windows Sandbox).
+*   **`-NoBackups`**: Disables the automatic registry backup creation. **Use with caution.** (Backups are automatically disabled in Windows Sandbox).
     ```powershell
-    powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1" -EnableBackups $false
+    powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1" -NoBackups
     ```
 *   **`-NoWait`**: Do not prompt to continue on script completion..
     ```powershell

@@ -106,7 +106,7 @@ Click a section to expand it. Items marked `GP` are applied as local Group Polic
 - Removes the apps listed in [debloat.txt](assets/txt/debloat.txt) (with [`-Debloat`](#debloating))
 - Uninstalls OneDrive with `-Debloat` (skip with `-KeepOneDrive`; scope depends on the [mode](#how-modes-affect-actions))
 - Removes the Microsoft Edge shortcut from the Public Desktop
-- Applies Notepad settings: open files in a new window; word wrap, formatting, recent files, spell check and autocorrect on
+- Applies Notepad settings: open files in a new tab; word wrap, formatting, recent files, spell check and autocorrect on
 
 </details>
 
@@ -189,7 +189,7 @@ The `-AllUsers` mode changes how certain actions are performed compared to the d
 | :-------------------- | :---------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ |
 | **Registry Tweaks**   | Applies HKCU keys to current user. Applies HKLM keys system-wide.                   | Converts HKCU keys and applies them to *each existing user's* profile. Applies HKLM keys system-wide.       |
 | **Debloat** (`-Debloat`) | Uninstalls specified packages for the *current user*.                               | Uninstalls for *all users* AND removes *provisioned packages* (for new users).                                |
-| **Notepad Settings**  | Copies [settings.dat](assets/dat//WindowsNotepad/settings.dat) to the *current user's* Notepad settings folder.              | Copies [settings.dat](assets/dat//WindowsNotepad/settings.dat) to *each existing user's* Notepad settings folder.                                      |
+| **Notepad Settings**  | Copies [settings.dat](assets/dat/WindowsNotepad/settings.dat) to the *current user's* Notepad settings folder.              | Copies [settings.dat](assets/dat/WindowsNotepad/settings.dat) to *each existing user's* Notepad settings folder.                                      |
 | **OneDrive Removal** (`-Debloat`) | Runs uninstallers found in *current user's* registry (HKCU).                        | Runs HKCU & HKLM uninstallers and stops OneDrive installing for *new users*. *Notifies* if OneDrive is detected in other user profiles (manual removal needed). |
 
 **Note:** System-wide settings (like HKLM registry keys and Group Policy settings) are generally applied regardless of the chosen mode. The mode primarily dictates how user-specific settings (HKCU registry, user-installed apps, profile files) are handled.

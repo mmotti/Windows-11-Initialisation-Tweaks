@@ -74,16 +74,14 @@ function Show-RunMenu {
     if ($options.Debloat) {
         Write-Host
         Write-Status -Status WARN -Message "Removing OneDrive: if you use it, make sure your files are synced and set to 'Always keep on this device' first."
-        $answer = Read-Host "Remove OneDrive? (Y/N)"
-        $options.RemoveOneDrive = $answer -match '^\s*y(es)?\s*$'
+        $options.RemoveOneDrive = Read-YesNo -Prompt "Remove OneDrive?"
     }
 
     # Restore has its own confirmation.
     if (!$options.RestoreDefaults) {
         Write-Host
-        $confirm = Read-Host "Start now? (Y/N)"
 
-        if ($confirm -notmatch '^\s*y(es)?\s*$') {
+        if (!(Read-YesNo -Prompt "Start now?")) {
             Write-Status -Status INFO -Message "Cancelled. Nothing was changed." -Indent 1
             return $null
         }

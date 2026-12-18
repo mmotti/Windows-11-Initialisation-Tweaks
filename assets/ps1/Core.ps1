@@ -186,19 +186,28 @@ function Get-ActiveUserSessionCount {
     catch {
         Write-Status -Status FAIL -Message "Unable to determine the number of active user sessions." -Indent 1
         Write-Status -Status WARN -Message "The -AllUsers parameter requires that you be the sole logged-in user." -Indent 1
-        while ($true) {
-            $result = Read-Host "[>>] Confirm that you are the only logged-in user (Y/N)"
-            switch ($result) {
-                { $_ -match "^\s*y(es)?\s*$" } {
-                    return 1
-                }
-                { $_ -match "^\s*no?\s*$" } {
-                    return 100
-                }
-                Default {
-                    continue
-                }
-            }
+        if (Read-YesNo -Prompt "[>>] Confirm that you are the only logged-in user") {
+            return 1
+        }
+        return 100
+    }
+}
+
+function Read-YesNo {
+    # Asks the same question until it gets y or n.
+    param (
+        [string]$Prompt
+    )
+
+    while ($true) {
+        $answer = "$(Read-Host "$Prompt (y/n)")".Trim()
+
+        if ($answer -match '^y(es)?$') {
+            return $true
+        }
+
+        if ($answer -match '^no?$') {
+            return $false
         }
     }
 }
@@ -264,9 +273,8 @@ function Confirm-RestoreDefaults {
     }
 
     Write-Host
-    $confirm = Read-Host "Continue? (Y/N)"
 
-    if ($confirm -notmatch '^\s*y(es)?\s*$') {
+    if (!(Read-YesNo -Prompt "Continue?")) {
         Write-Status -Status INFO -Message "Cancelled. Nothing was changed." -Indent 1
         return $false
     }

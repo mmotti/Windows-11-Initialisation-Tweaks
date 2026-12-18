@@ -12,10 +12,10 @@
         & ([scriptblock]::Create((irm https://raw.githubusercontent.com/mmotti/Windows-11-Initialisation-Tweaks/main/Launch.ps1))) -Tweaks -AllUsers
 
     What it does:
-      1. Relaunches itself as administrator if needed.
-      2. Downloads the repository to a new folder in %TEMP%.
-      3. Runs Run.ps1 from there (a menu appears when no switches are given).
-      4. Deletes the folder, including LGPO.exe, whether the run succeeded or not.
+      1. Downloads the repository to a new folder in %TEMP%.
+      2. Runs Run.ps1 from there (a menu appears when no switches are given).
+         If this window isn't elevated, Run.ps1 opens in a new administrator window.
+      3. Deletes the folder, including LGPO.exe, whether the run succeeded or not.
 
 .LINK
     https://github.com/mmotti/Windows-11-Initialisation-Tweaks
@@ -34,29 +34,11 @@ param(
 
 $repoName = "Windows-11-Initialisation-Tweaks"
 $branch = "main"
-$launchUrl = "https://raw.githubusercontent.com/mmotti/$repoName/$branch/Launch.ps1"
 $zipUrl = "https://github.com/mmotti/$repoName/archive/refs/heads/$branch.zip"
 
 $runArgs = @($PSBoundParameters.Keys | Where-Object { $_ -ne 'NoWait' -and $PSBoundParameters[$_] -is [switch] -and $PSBoundParameters[$_].IsPresent } | ForEach-Object { "-$_" })
 
-# ELEVATE
-# Re-run the launcher as admin with the same switches.
-
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-
-if (!$isAdmin) {
-    $passArgs = @($runArgs) + $(if ($NoWait) { "-NoWait" })
-    $command = "& ([scriptblock]::Create((irm '$launchUrl'))) $($passArgs -join ' ')"
-
-    try {
-        Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$command`"" -Verb RunAs -ErrorAction Stop
-    }
-    catch {
-        Write-Host "[FAIL] Administrator rights are required. $($_.Exception.Message)" -ForegroundColor Red
-    }
-
-    return
-}
 
 # Clear up after any previous launch that was closed early.
 Get-ChildItem -Path $env:TEMP -Filter "W11TweaksLauncher_*" -Directory -Force -ErrorAction SilentlyContinue |
@@ -86,9 +68,29 @@ try {
     }
 
     # RUN
-    # -NoWait so we can clean up before pausing.
 
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runPath.FullName @runArgs -NoWait
+    if ($isAdmin) {
+        # -NoWait so we can clean up before pausing.
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runPath.FullName @runArgs -NoWait
+    }
+    else {
+        # New admin window. Wait for it to close so we can clean up afterwards.
+        # Run.ps1 pauses at the end there (unless -NoWait) so the results can be read.
+        Write-Host "Opening Run.ps1 in an administrator window..." -ForegroundColor Cyan
+
+        $elevatedArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$($runPath.FullName)`"") + $runArgs
+
+        if ($NoWait) {
+            $elevatedArgs += "-NoWait"
+        }
+
+        try {
+            Start-Process -FilePath "powershell.exe" -ArgumentList $elevatedArgs -Verb RunAs -Wait -ErrorAction Stop
+        }
+        catch {
+            throw "Administrator rights are required. $($_.Exception.Message)"
+        }
+    }
 }
 catch {
     Write-Host "[FAIL] $($_.Exception.Message)" -ForegroundColor Red
@@ -112,7 +114,8 @@ finally {
         Write-Host "[OK] Downloaded files removed." -ForegroundColor Green
     }
 
-    if (!$NoWait) {
+    # The admin window has already paused, so only pause here when Run.ps1 ran in this window.
+    if ($isAdmin -and !$NoWait) {
         Write-Host
         Write-Host "Press any key to continue..."
         $null = $host.UI.RawUI.ReadKey("NoEcho, IncludeKeyDown")

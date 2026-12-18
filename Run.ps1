@@ -142,6 +142,10 @@ try {
         if (!$options) {
             return
         }
+
+        # Only keep the title and mode on screen once the menu is done.
+        Clear-Host
+        Write-Host "Windows 11 Initialisation Tweaks" -ForegroundColor Cyan
     }
     else {
         $options = @{

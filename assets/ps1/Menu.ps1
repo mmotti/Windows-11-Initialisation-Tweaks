@@ -89,6 +89,5 @@ function Show-RunMenu {
         }
     }
 
-    Write-Host
     return $options
 }

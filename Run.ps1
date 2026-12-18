@@ -11,10 +11,6 @@
     Default: $true.
     Default (Windows Sandbox): $false
 
-.PARAMETER DefaultUser
-    A switch parameter. If present, the script will attempt to apply relevant settings
-    (like specific registry tweaks) to the Default User profile instead of the current user.
-
 .PARAMETER AllUsers
     A switch parameter. If present, the script will attempt to apply relevant settings
     (like specific registry tweaks) to the each user profile (including the current user).
@@ -23,11 +19,18 @@
     A switch parameter. If present, the script will attempt to debloat Windows by removing packages specified
     within the configuration file.
 
+.PARAMETER Restore
+    A switch parameter. Lists the backups by number and restores the one you choose
+    (registry values, and the Group Policy settings set back to Not Configured).
+
 .PARAMETER NoWait
     A switch parameter. If present, the script will not pause at the end of execution.
 
+.PARAMETER Verbose
+    Show every individual change (each registry file, policy and app) instead of a summary.
+
 .EXAMPLE
-    .\Tweaks.ps1
+    .\Run.ps1
     See basic and advanced usage instructions here: https://github.com/mmotti/Windows-11-Initialisation-Tweaks?tab=readme-ov-file#usage
 
 .LINK
@@ -48,18 +51,11 @@ param(
         HelpMessage = "Apply settings to all existing user accounts (excluding Default).")]
     [switch]$AllUsers,
 
-    # Parameter Set: Default User
-    [Parameter(ParameterSetName = 'DefaultUser',
-        Mandatory = $false,
-        HelpMessage = "Apply settings to the Default User profile template for future new users.")]
-    [switch]$DefaultUser,
-    [Parameter(ParameterSetName = 'DefaultUser',
-        Mandatory = $false,
-        HelpMessage = "Specify a custom path for a default user hive.")]
-
-    # Prevent the user from being able to provide an empty or null string as an argument.
-    [ValidateNotNullOrEmpty()]
-    [string]$DefaultUserCustomHive = $null,
+    # Parameter Set: Restore
+    [Parameter(ParameterSetName = 'Restore',
+        Mandatory = $true,
+        HelpMessage = "Restore a backup from a previous run.")]
+    [switch]$Restore,
 
     # Common Parameter (Available in ALL sets, including the default 'CurrentUser' set)
     [Parameter(Mandatory = $false, HelpMessage = "Disable registry backups.")]
@@ -98,7 +94,8 @@ try {
     . $ps1Functions
 }
 catch {
-    Write-Status -Status FAIL -Message $_.Exception.Message
+    # Write-Status may not exist if the import failed.
+    Write-Host "[FAIL] $($_.Exception.Message)" -ForegroundColor Red
     exit 1
 }
 
@@ -120,16 +117,12 @@ try {
     $global:g_scriptPath = $scriptPath
     $global:g_scriptParentDir = $scriptParentDir
 
-    $global:g_DefaultUserOnly = $PSCmdlet.ParameterSetName -eq "DefaultUser"
     $global:g_AllUsers = $PSCmdlet.ParameterSetName -eq "AllUsers"
 
-    $global:g_DefaultUserCustomHive = $null
-    if (![string]::IsNullOrWhiteSpace($DefaultUserCustomHive)) {
-        if (!((Test-Path -Path $DefaultUserCustomHive -PathType Leaf) -and $DefaultUserCustomHive -match "\.dat$" )) {
-            throw "Invalid path specified for -DefaultUserCustomHive."
-        }
-        $global:g_DefaultUserCustomHive = $DefaultUserCustomHive
-    }
+    # -Verbose shows per-item detail lines (Write-Status -Detail).
+    # Reset the preference so built-in cmdlets don't add their own VERBOSE output.
+    $global:g_Verbose = $VerbosePreference -eq 'Continue'
+    $VerbosePreference = 'SilentlyContinue'
 
     $global:g_RegistryTweaksEnabled = $true
     $global:g_BackupsEnabled = !$NoBackups
@@ -137,25 +130,26 @@ try {
 
     # PRE-REQUISITES CHECK
 
-    write-Status -Status ACTION -Message "Running prerequisite checks..."
-
     # Are we running Windows 11?
     if ([System.Environment]::OSVersion.Version.Build -lt 22000) {
         throw "Windows 11 is required for this script to run."
     }
 
-    # Make sure we're running as the signed-in user (not elevated with another admin's credentials).
-    # Only matters in Current User mode; -AllUsers and -DefaultUser target profiles directly.
+    $edition = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').EditionID
 
-    if (!$global:g_DefaultUserOnly -and !$global:g_AllUsers -and !(Test-IsInteractiveUser)) {
-        throw "The script is elevated as a different account than the signed-in user. Run it from an administrator account, or use -AllUsers / -DefaultUser."
+    # Make sure we're running as the signed-in user (not elevated with another admin's credentials).
+    # Only matters in Current User mode; -AllUsers targets profiles directly.
+
+    if (!$global:g_AllUsers -and !(Test-IsInteractiveUser)) {
+        throw "The script is elevated as a different account than the signed-in user. Run it from an administrator account, or use -AllUsers."
     }
 
     # Check for whether to enable backups or not.
     # Disable if running in Windows Sandbox as read-only access and... it's a sandbox.
 
-    if ([Environment]::UserName -eq 'WDAGUtilityAccount') {
-        Write-Status -Status WARN -Message "Backups disabled (Windows Sandbox detected)." -Indent 1
+    $isSandbox = [Environment]::UserName -eq 'WDAGUtilityAccount'
+
+    if ($isSandbox) {
         $global:g_BackupsEnabled = $false
     }
 
@@ -163,8 +157,36 @@ try {
 
     if ($global:g_AllUsers) {
         if ((Get-ActiveUserSessionCount) -gt 1) {
-            throw "There is more than one active user session. "
+            throw "There is more than one active user session. -AllUsers requires that you are the only signed-in user."
         }
+    }
+
+    # HEADER
+
+    $onOff = @{ $true = "On"; $false = "Off" }
+    $modeText = if ($global:g_AllUsers) { "All users" } else { "Current user" }
+
+    Write-Host "Windows 11 Initialisation Tweaks" -ForegroundColor Cyan
+
+    # RESTORE MODE
+
+    if ($Restore) {
+        Write-Host "Mode: Restore | Edition: $edition" -ForegroundColor DarkGray
+        Restore-Backup
+        return
+    }
+
+    Write-Host "Mode: $modeText | Edition: $edition | Backups: $($onOff[[bool]$global:g_BackupsEnabled]) | Debloat: $($onOff[[bool]$Debloat])" -ForegroundColor DarkGray
+
+    Write-Status -Status ACTION -Message "Preparing..."
+
+    # Windows 11 Home is not officially supported (it doesn't apply local Group Policy).
+    if ($edition -like 'Core*') {
+        Write-Status -Status WARN -Message "Windows 11 Home is not officially supported. Group Policy settings will be skipped and some tweaks may not work correctly." -Indent 1
+    }
+
+    if ($isSandbox) {
+        Write-Status -Status INFO -Message "Windows Sandbox detected. Backups are disabled." -Indent 1
     }
 
     # INITIALISE BACKUPS
@@ -187,7 +209,7 @@ try {
 
     if ($global:g_RegistryTweaksEnabled -eq $true -and $explorerStopSuccess -eq $true) {
 
-        Write-Status -Status ACTION -Message "Starting registry tweaks..."
+        Write-Status -Status ACTION -Message "Applying registry tweaks..."
 
         $keyArray = Get-ChildItem -Path (Join-Path $global:g_scriptParentDir "assets\reg") -Include *.reg -Recurse -ErrorAction SilentlyContinue
 
@@ -195,25 +217,21 @@ try {
             KeyArray = $keyArray
         }
 
-        if ($global:g_DefaultUserOnly) {
-            $argParams.DefaultUser = $true
-        }
-        elseif ($global:g_AllUsers) {
+        if ($global:g_AllUsers) {
             $argParams.AllUsers = $true
         }
 
         Import-RegKeys @argParams
     }
 
-    # APPLY A CLEAN START MENU
+    # APPLY GROUP POLICY SETTINGS
 
-    if ($global:g_DefaultUserOnly) {
+    $policyFile = Join-Path $global:g_scriptParentDir "assets\txt\policies.txt"
 
-        $start2Path = Join-Path -Path $global:g_scriptParentDir -ChildPath "assets\bin\StartMenu\start2.bin"
-
-        if (Test-Path -Path $start2Path -PathType Leaf) {
-            Copy-DefaultStartMenu -Start2Path $start2Path
-        }
+    # Skipped if the backup folder couldn't be created (same as the registry tweaks),
+    # and on Windows 11 Home, which doesn't apply local Group Policy.
+    if ($global:g_RegistryTweaksEnabled -eq $true -and $edition -notlike 'Core*' -and (Test-Path -Path $policyFile -PathType Leaf)) {
+        Import-Policies -PolicyFile $policyFile
     }
 
     # RUN DEBLOAT
@@ -226,22 +244,12 @@ try {
 
             $argParams = @{}
 
-            if ($global:g_DefaultUserOnly) {
-                $argParams.DefaultUser = $true
-            }
-            elseif ($global:g_AllUsers) {
+            if ($global:g_AllUsers) {
                 $argParams.AllUsers = $true
             }
 
             Start-Debloat -DebloatConfig $debloatPath @argParams
         }
-    }
-
-    # FIREWALL RULES
-
-    if ([Environment]::UserName -ne 'WDAGUtilityAccount') {
-        Write-Status -Status ACTION -Message "Processing Windows Firewall rules..."
-        Add-FirewallRules
     }
 
     # PUBLIC DESKTOP SHORTCUTS
@@ -254,28 +262,21 @@ try {
 
     # NOTEPAD SETTINGS (CURRENT USER)
 
-    Write-Status -Status ACTION -Message "Processing Notepad settings..."
+    Write-Status -Status ACTION -Message "Applying Notepad settings..."
     try {
 
         $notepadTweakPath = (Join-Path $global:g_scriptParentDir "assets\dat\WindowsNotepad\Settings.dat")
-        $notepadResult = $false
 
         $argParams = @{
             TweakPath = $notepadTweakPath
         }
 
-        if ($global:g_DefaultUserOnly) {
-            $argParams.DefaultUser = $true
-        }
-        elseif ($global:g_AllUsers) {
+        if ($global:g_AllUsers) {
             $argParams.AllUsers = $true
         }
 
-        $notepadResult = Import-NotepadTweaks @argParams
-
-        if (-not $notepadResult) {
-            Write-Status -Status WARN -Message "Notepad tweak processing was skipped or completed with one or more errors." -Indent 1
-        }
+        # Import-NotepadTweaks reports its own result.
+        $null = Import-NotepadTweaks @argParams
     }
     catch {
         Write-Status -Status FAIL -Message "Failed to apply Notepad tweaks. Error: $($_.Exception.Message)" -Indent 1
@@ -286,14 +287,10 @@ try {
     # Modes:
     # CurrentUser: Only run HKCU uninstallers.
     # AllUsers: Run uninstallers found in HKCU and HKLM, and notify of other user installations (if applicable).
-    # DefaultUser: Remove from registry Default registry hive.
 
     $argParams = @{}
 
-    if ($global:g_DefaultUserOnly) {
-        $argParams.DefaultUser = $true
-    }
-    elseif ($global:g_AllUsers) {
+    if ($global:g_AllUsers) {
         $argParams.AllUsers = $true
     }
 
@@ -305,8 +302,11 @@ try {
 
     # RESURRECT EXPLORER
 
+    Write-Status -Status ACTION -Message "Finishing up..."
+
     if ($explorerStopSuccess) {
         Start-Process -FilePath "explorer.exe"
+        Write-Status -Status OK -Message "Explorer restarted." -Indent 1
     }
 
     # APPLY WALLPAPER CHANGES
@@ -319,21 +319,31 @@ try {
     }
 
     # REFRESH DESKTOP
-    Write-Status -Status ACTION -Message "Updating the desktop..."
     Update-Desktop
 }
 catch {
     Write-Status -Status FAIL -Message $_.Exception.Message -Indent 1
+    $scriptFailed = $true
     exit 1
 }
 finally {
+    # Never leave the user without a taskbar if the script stopped early.
+    if ($explorerStopSuccess -and !(Get-Process -Name explorer -ErrorAction SilentlyContinue)) {
+        Start-Process -FilePath "explorer.exe"
+    }
+
     # SCRIPT CLEAN-UP
     Get-Variable -Scope Global -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "g_*" } | ForEach-Object { $_ | Remove-Variable -ErrorAction SilentlyContinue }
 
     # SCRIPT COMPLETE
 
     Write-Host
-    Write-Status -Status OK -Message "Script execution complete."
+    if ($scriptFailed) {
+        Write-Status -Status FAIL -Message "Script stopped because of the error above."
+    }
+    else {
+        Write-Status -Status OK -Message "Script execution complete."
+    }
 
     if (!$NoWait) {
         Write-Host

@@ -131,11 +131,6 @@ function Import-RegKeys {
         return
     }
 
-    if ($global:g_BackupsEnabled -eq $true -and !(Test-Path $global:g_BackupDirectory)) {
-        Write-Status -Status FAIL -Message "Backup path does not exist: $global:g_BackupDirectory" -Indent 1
-        $global:g_RegistryTweaksEnabled = $false
-    }
-
     $validKeys = $KeyArray | Where-Object { $_.Name -match "\.reg$" }
 
     if (!($validKeys)) {
@@ -197,12 +192,6 @@ function Import-RegKeys {
                                 $importFile = $tempFilePath
                             }
 
-                            if ($global:g_BackupsEnabled -eq $true) {
-                                if (!(Export-RegKeys -KeyPath $importFile -BackupName "$userName-$($key.BaseName)")) {
-                                    throw "$($key.Name): Failed to create registry backup."
-                                }
-                            }
-
                             $result = reg import "$importFile" 2>&1
 
                             if ($LASTEXITCODE -ne 0) {
@@ -246,13 +235,6 @@ function Import-RegKeys {
 
                 try {
 
-                    if ($global:g_BackupsEnabled -eq $true) {
-                        if (!(Export-RegKeys -KeyPath $key.FullName -BackupName $key.BaseName)) {
-                            Write-Status -Status FAIL -Message "$($key.Name): Failed to create registry backup." -Indent 1
-                            continue
-                        }
-                    }
-
                     $result = reg import "$($key.FullName)" 2>&1
 
                     if ($LASTEXITCODE -ne 0) {
@@ -286,12 +268,31 @@ function Write-RegSummary {
     )
 
     $prefix = if ($UserName) { "${UserName}: " } else { "" }
+    $action = if ($global:g_RestoreDefaults) { "settings restored to default" } else { "tweaks applied" }
 
     if ($Applied -eq $Total) {
-        Write-Status -Status OK -Message "$prefix$Total tweaks applied." -Indent 1
+        Write-Status -Status OK -Message "$prefix$Total $action." -Indent 1
     }
     else {
-        Write-Status -Status WARN -Message "$prefix$Applied of $Total tweaks applied." -Indent 1
+        Write-Status -Status WARN -Message "$prefix$Applied of $Total $action." -Indent 1
+    }
+}
+
+function Get-MissingRegDefaults {
+    # Returns the tweaks in assets\reg that have no matching file in assets\reg-defaults.
+    param (
+        [Parameter(Mandatory = $true)]
+        [string]$AssetsPath
+    )
+
+    $regPath = Join-Path $AssetsPath "reg"
+    $defaultsPath = Join-Path $AssetsPath "reg-defaults"
+
+    Get-ChildItem -Path $regPath -Filter *.reg -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+        $relativePath = $_.FullName.Substring($regPath.Length).TrimStart('\')
+        if (!(Test-Path -LiteralPath (Join-Path $defaultsPath $relativePath) -PathType Leaf)) {
+            $relativePath
+        }
     }
 }
 
@@ -415,130 +416,6 @@ function Start-Debloat {
     }
 }
 
-function Export-RegKeys {
-    # Backs up the current state of each value that a .reg file is about to change,
-    # as a .reg file named <BackupName>.reg in the backup folder.
-    # Values that don't exist yet are saved as deletions ("Name"=-), so restoring removes them.
-    [CmdletBinding()]
-    param (
-        [Parameter(Mandatory = $true)]
-        [ValidateNotNullOrEmpty()]
-        [string]$KeyPath,
-
-        [Parameter(Mandatory = $true)]
-        [ValidateNotNullOrEmpty()]
-        [string]$BackupName
-    )
-
-    if ($global:g_BackupsEnabled -eq $false) {
-        return $true
-    }
-
-    if (!(Test-Path -Path $global:g_BackupDirectory)) {
-        return $false
-    }
-
-    try {
-        $lines = Get-Content -Path $KeyPath -Encoding Unicode -ErrorAction Stop
-        $backupLines = @()
-        $currentKey = $null
-        $valueCount = 0
-
-        foreach ($line in $lines) {
-
-            # [HKEY_...\Key] header ([-HKEY...] key deletions aren't used by the tweaks).
-            if ($line -match '^\s*\[([^\-\]][^\]]*)\]\s*$') {
-                $currentKey = $Matches[1]
-                $backupLines += "", "[$currentKey]"
-                continue
-            }
-
-            # "Name"=... or @=...
-            if ($null -eq $currentKey -or $line -notmatch '^\s*("((?:[^"\\]|\\.)*)"|@)\s*=') {
-                continue
-            }
-
-            $valueName = if ($Matches[1] -eq '@') { '' } else { $Matches[2] -replace '\\(.)', '$1' }
-            $id = "$currentKey\$valueName".ToLowerInvariant()
-
-            # Only keep the first backup of each value (the state before the script changed it).
-            if ($script:BackedUpRegistryValues.ContainsKey($id)) {
-                continue
-            }
-            $script:BackedUpRegistryValues[$id] = $true
-
-            $backupLines += ConvertTo-RegValueLine -KeyPath $currentKey -ValueName $valueName
-            $valueCount++
-        }
-
-        # Nothing new to back up (every value was already backed up by an earlier file).
-        if ($valueCount -eq 0) {
-            return $true
-        }
-
-        # Add a number if another .reg file has the same name (e.g. in a different folder).
-        $backupFile = Join-Path $global:g_BackupDirectory "$BackupName.reg"
-        $suffix = 2
-        while (Test-Path -LiteralPath $backupFile) {
-            $backupFile = Join-Path $global:g_BackupDirectory "${BackupName}_$suffix.reg"
-            $suffix++
-        }
-
-        Set-Content -LiteralPath $backupFile -Value (@("Windows Registry Editor Version 5.00") + $backupLines + "") -Encoding Unicode -ErrorAction Stop
-        return $true
-    }
-    catch {
-        return $false
-    }
-}
-
-function ConvertTo-RegValueLine {
-    # Returns the current value as a .reg line, or a deletion line if it doesn't exist.
-    param (
-        [string]$KeyPath,
-        [string]$ValueName
-    )
-
-    $name = if ($ValueName -eq '') { '@' } else { '"' + ($ValueName -replace '\\', '\\' -replace '"', '\"') + '"' }
-
-    $hiveName, $subKey = $KeyPath -split '\\', 2
-    $hive = switch ($hiveName) {
-        'HKEY_CURRENT_USER' { [Microsoft.Win32.RegistryHive]::CurrentUser }
-        'HKEY_LOCAL_MACHINE' { [Microsoft.Win32.RegistryHive]::LocalMachine }
-        'HKEY_USERS' { [Microsoft.Win32.RegistryHive]::Users }
-        'HKEY_CLASSES_ROOT' { [Microsoft.Win32.RegistryHive]::ClassesRoot }
-        default { throw "Unsupported registry hive: $hiveName" }
-    }
-
-    $baseKey = [Microsoft.Win32.RegistryKey]::OpenBaseKey($hive, [Microsoft.Win32.RegistryView]::Registry64)
-    $regKey = $baseKey.OpenSubKey($subKey)
-
-    try {
-        if ($null -eq $regKey -or $null -eq $regKey.GetValue($ValueName, $null, 'DoNotExpandEnvironmentNames')) {
-            return "$name=-"
-        }
-
-        $kind = $regKey.GetValueKind($ValueName)
-        $data = $regKey.GetValue($ValueName, $null, 'DoNotExpandEnvironmentNames')
-
-        $toHex = { param([byte[]]$bytes) ($bytes | ForEach-Object { $_.ToString('x2') }) -join ',' }
-
-        switch ($kind) {
-            'String' { return "$name=`"$($data -replace '\\', '\\' -replace '"', '\"')`"" }
-            'DWord' { return "$name=dword:$(([uint32]([int64]$data -band 4294967295)).ToString('x8'))" }
-            'QWord' { return "$name=hex(b):$(& $toHex ([BitConverter]::GetBytes([int64]$data)))" }
-            'Binary' { return "$name=hex:$(& $toHex $data)" }
-            'ExpandString' { return "$name=hex(2):$(& $toHex ([Text.Encoding]::Unicode.GetBytes($data + [char]0)))" }
-            'MultiString' { return "$name=hex(7):$(& $toHex ([Text.Encoding]::Unicode.GetBytes((($data -join [char]0) + [char]0 + [char]0))))" }
-            default { return "$name=hex(0):$(& $toHex ([byte[]]$regKey.GetValue($ValueName)))" }
-        }
-    }
-    finally {
-        if ($regKey) { $regKey.Close() }
-        $baseKey.Close()
-    }
-}
-
 function Write-Status {
     [CmdletBinding()]
     param (
@@ -602,31 +479,6 @@ function Write-Status {
     }
 
     Write-Host $Message
-}
-
-function New-BackupDirectory {
-
-    [CmdletBinding()]
-    param (
-        [Parameter(Mandatory = $true)]
-        [ValidateNotNullOrEmpty()]
-        [string]$BackupPath
-    )
-
-    # Create the backup dir.
-
-    if (!(Test-Path -Path $BackupPath)) {
-
-        try {
-            New-Item -Path $BackupPath -ItemType Directory -ErrorAction Stop | Out-Null
-            Write-Status -Status OK -Message "Backups: $BackupPath" -Indent 1
-        }
-        catch {
-            Write-Status -Status FAIL -Message "Unable to create path: `"$BackupPath`"." -Indent 1
-            Write-Status -Status WARN -Message "Registry tweaks will be skipped." -Indent 1
-            $global:g_RegistryTweaksEnabled = $false
-        }
-    }
 }
 
 function Set-PowerPlan {
@@ -1409,7 +1261,7 @@ function Enable-MicrosoftUpdate {
 
 function Get-Lgpo {
     # Returns the path to Microsoft's LGPO.exe (Security Compliance Toolkit) in the bin folder.
-    # Downloads it there on first use and keeps it for later runs (and for restoring backups).
+    # Downloads it there on first use and keeps it for later runs (and for -RestoreDefaults).
     # Returns $null if it can't be obtained or isn't signed by Microsoft.
 
     $binPath = Join-Path $global:g_scriptParentDir "bin"
@@ -1474,13 +1326,21 @@ function Get-Lgpo {
 function Import-Policies {
     # Applies the LGPO text file (assets\txt\policies.txt) to the local Group Policy with LGPO.exe.
     # LGPO /t merges these settings with any existing local policies.
+    # -Clear sets the same policies back to Not Configured instead (used by -RestoreDefaults).
     [CmdletBinding()]
     param (
         [Parameter(Mandatory = $true)]
-        [string]$PolicyFile
+        [string]$PolicyFile,
+
+        [switch]$Clear
     )
 
-    Write-Status -Status ACTION -Message "Applying Group Policy settings..."
+    if ($Clear) {
+        Write-Status -Status ACTION -Message "Setting Group Policy settings back to Not Configured..."
+    }
+    else {
+        Write-Status -Status ACTION -Message "Applying Group Policy settings..."
+    }
 
     # Descriptions are the "; " comment lines directly above each Computer/User line.
     $lines = @(Get-Content -Path $PolicyFile)
@@ -1497,31 +1357,29 @@ function Import-Policies {
         return
     }
 
-    # Back up the current local Group Policy (see Restoring a Backup in the README).
-    if ($global:g_BackupsEnabled -eq $true) {
-        $null = & $lgpo /b $global:g_BackupDirectory /n "Local Group Policy" 2>&1
+    $importFile = $PolicyFile
 
-        if ($LASTEXITCODE -ne 0) {
-            Write-Status -Status FAIL -Message "Failed to back up local Group Policy. Group Policy settings were skipped." -Indent 1
-            return
+    try {
+        if ($Clear) {
+            # The same policies with each value replaced by CLEAR (Not Configured), in a temporary file.
+            $importFile = Join-Path $env:TEMP "$([guid]::NewGuid()).txt"
+            Set-Content -Path $importFile -Value ($lines -replace '^\s*(DWORD|SZ):.*$', 'CLEAR') -ErrorAction Stop
         }
 
-        Write-Status -Status OK -Message "Local Group Policy backed up." -Indent 1 -Detail
-
-        # Save an undo file next to the backup: the same policies set back to Not Configured.
-        # Undo with: LGPO.exe /t "<backup folder>\Undo Group Policy.txt" (see the README).
-        try {
-            $undoLines = @("; Undo file: sets each policy below back to Not Configured.") + ($lines -replace '^\s*(DWORD|SZ):.*$', 'CLEAR')
-            Set-Content -Path (Join-Path $global:g_BackupDirectory "Undo Group Policy.txt") -Value $undoLines -ErrorAction Stop
-        }
-        catch {
-            Write-Status -Status WARN -Message "Unable to save the Group Policy undo file. Error: $($_.Exception.Message)" -Indent 1
+        $result = & $lgpo /t $importFile 2>&1
+        $lgpoExitCode = $LASTEXITCODE
+    }
+    catch {
+        Write-Status -Status FAIL -Message "Unable to prepare the Group Policy settings. Error: $($_.Exception.Message)" -Indent 1
+        return
+    }
+    finally {
+        if ($Clear -and (Test-Path -Path $importFile)) {
+            Remove-Item -Path $importFile -Force -ErrorAction SilentlyContinue
         }
     }
 
-    $result = & $lgpo /t $PolicyFile 2>&1
-
-    if ($LASTEXITCODE -ne 0) {
+    if ($lgpoExitCode -ne 0) {
         Write-Status -Status FAIL -Message "LGPO failed to apply the policies: $($result -join ' ')" -Indent 1
         return
     }
@@ -1530,7 +1388,12 @@ function Import-Policies {
         Write-Status -Status OK -Message $description -Indent 1 -Detail
     }
 
-    Write-Status -Status OK -Message "$(@($descriptions).Count) policies applied." -Indent 1
+    if ($Clear) {
+        Write-Status -Status OK -Message "$(@($descriptions).Count) policies set to Not Configured." -Indent 1
+    }
+    else {
+        Write-Status -Status OK -Message "$(@($descriptions).Count) policies applied." -Indent 1
+    }
 
     Write-Status -Status ACTION -Message "Refreshing Group Policy. This can take a minute..." -Indent 1
     $null = gpupdate.exe /force 2>&1
@@ -1541,133 +1404,6 @@ function Import-Policies {
     else {
         Write-Status -Status WARN -Message "gpupdate returned exit code $LASTEXITCODE. Policies will apply at the next refresh or restart." -Indent 1
     }
-}
-
-function Restore-Backup {
-    # Lists the backups by number and restores the chosen one:
-    # imports its .reg files and applies its Group Policy undo file.
-
-    $backupRoot = Join-Path $global:g_scriptParentDir "backups"
-    # Newest first, by the date in the folder name (falls back to the folder's creation time).
-    $backups = @(Get-ChildItem -Path $backupRoot -Directory -ErrorAction SilentlyContinue | Sort-Object -Descending -Property {
-            $date = [datetime]::MinValue
-            if ([datetime]::TryParseExact($_.Name, 'dd-MM-yy_HH-mm-ss', $null, 'None', [ref]$date)) { $date } else { $_.CreationTime }
-        })
-
-    Write-Status -Status ACTION -Message "Restoring a backup..."
-
-    if ($backups.Count -eq 0) {
-        Write-Status -Status WARN -Message "No backups found in $backupRoot" -Indent 1
-        return
-    }
-
-    Write-Host
-    for ($i = 0; $i -lt $backups.Count; $i++) {
-        $name = $backups[$i].Name
-        try {
-            $name = [datetime]::ParseExact($name, 'dd-MM-yy_HH-mm-ss', $null).ToString('dd MMM yyyy  HH:mm:ss')
-        }
-        catch {
-            # Not in the script's date format; show the folder name as it is.
-        }
-        Write-Host ("`t[{0}] {1}" -f ($i + 1), $name)
-    }
-    Write-Host
-
-    $choice = Read-Host "Enter the number of the backup to restore (or press Enter to cancel)"
-
-    if ($choice -notmatch '^\s*\d+\s*$' -or [int]$choice -lt 1 -or [int]$choice -gt $backups.Count) {
-        Write-Status -Status INFO -Message "Restore cancelled." -Indent 1
-        return
-    }
-
-    $backup = $backups[[int]$choice - 1]
-    Write-Status -Status INFO -Message "Restoring: $($backup.FullName)" -Indent 1 -Detail
-
-    # REGISTRY
-    # Backups from -AllUsers runs contain HKEY_USERS\<SID> keys, so load any user hive that isn't loaded.
-
-    $regFiles = @(Get-ChildItem -Path $backup.FullName -Filter *.reg -File)
-    $restoredCount = 0
-
-    if ($regFiles.Count -gt 0) {
-
-        $profiles = Get-ProfileList
-        $loadedHives = @()
-
-        try {
-            foreach ($regFile in $regFiles) {
-
-                $content = Get-Content -LiteralPath $regFile.FullName -Raw -Encoding Unicode
-                $sids = [regex]::Matches($content, '(?im)^\[HKEY_USERS\\(S-[\d-]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
-
-                foreach ($sid in $sids) {
-                    if (!(Test-Path -Path "Registry::HKU\$sid")) {
-                        $userProfile = $profiles | Where-Object { $_.SID -eq $sid }
-                        if ($userProfile -and (Get-UserRegistryHive -Load -HiveName HKU\$sid -HivePath (Join-Path $userProfile.ProfileImagePath "NTUSER.DAT"))) {
-                            $loadedHives += $sid
-                        }
-                    }
-                }
-
-                $result = reg import $regFile.FullName 2>&1
-
-                if ($LASTEXITCODE -eq 0) {
-                    $restoredCount++
-                    Write-Status -Status OK -Message $regFile.Name -Indent 1 -Detail
-                }
-                else {
-                    Write-Status -Status FAIL -Message "$($regFile.Name): $($result -replace '^ERROR:\s*', '')" -Indent 1
-                }
-            }
-        }
-        finally {
-            foreach ($sid in $loadedHives) {
-                $null = Get-UserRegistryHive -Unload -HiveName HKU\$sid
-            }
-        }
-
-        if ($restoredCount -eq $regFiles.Count) {
-            Write-Status -Status OK -Message "$restoredCount registry backups restored." -Indent 1
-        }
-        else {
-            Write-Status -Status WARN -Message "$restoredCount of $($regFiles.Count) registry backups restored." -Indent 1
-        }
-    }
-    else {
-        Write-Status -Status INFO -Message "No registry backups in this folder." -Indent 1
-    }
-
-    # GROUP POLICY
-
-    $undoFile = Join-Path $backup.FullName "Undo Group Policy.txt"
-
-    if (Test-Path -LiteralPath $undoFile -PathType Leaf) {
-
-        $lgpo = Get-Lgpo
-
-        if ($lgpo) {
-            $result = & $lgpo /t $undoFile 2>&1
-
-            if ($LASTEXITCODE -eq 0) {
-                Write-Status -Status OK -Message "Group Policy settings set back to Not Configured." -Indent 1
-                Write-Status -Status ACTION -Message "Refreshing Group Policy. This can take a minute..." -Indent 1
-                $null = gpupdate.exe /force 2>&1
-                Write-Status -Status OK -Message "Group Policy refreshed." -Indent 1
-            }
-            else {
-                Write-Status -Status FAIL -Message "LGPO failed to undo the Group Policy settings: $($result -join ' ')" -Indent 1
-            }
-        }
-        else {
-            Write-Status -Status FAIL -Message "LGPO.exe is unavailable. Group Policy settings were not restored." -Indent 1
-        }
-    }
-    else {
-        Write-Status -Status INFO -Message "No Group Policy undo file in this folder." -Indent 1
-    }
-
-    Write-Status -Status INFO -Message "Sign out and back in (or restart) to finish restoring." -Indent 1
 }
 
 # ==================== SYSTEM UTILITIES ====================

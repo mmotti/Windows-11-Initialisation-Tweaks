@@ -6,10 +6,6 @@
     This script provides several functional and privacy related tweaks to Windows 11.
     For further information on the script actions, please see: https://github.com/mmotti/Windows-11-Initialisation-Tweaks?tab=readme-ov-file#features
 
-.PARAMETER NoBackups
-    A switch parameter. If present, no backups are created (the run can't be undone with -Restore).
-    Backups are always disabled in Windows Sandbox.
-
 .PARAMETER AllUsers
     A switch parameter. If present, the script will attempt to apply relevant settings
     (like specific registry tweaks) to the each user profile (including the current user).
@@ -21,9 +17,10 @@
 .PARAMETER KeepOneDrive
     A switch parameter. Use with -Debloat to keep OneDrive installed.
 
-.PARAMETER Restore
-    A switch parameter. Lists the backups by number and restores the one you choose
+.PARAMETER RestoreDefaults
+    A switch parameter. Sets each setting the script changes back to the Windows default
     (registry values, and the Group Policy settings set back to Not Configured).
+    Use with -AllUsers to restore the defaults for every user profile.
 
 .PARAMETER NoWait
     A switch parameter. If present, the script will not pause at the end of execution.
@@ -50,11 +47,12 @@ param(
     # Parameter Sets:
     #   CurrentUser / AllUsers                        - normal runs (-Debloat optional)
     #   CurrentUserKeepOneDrive / AllUsersKeepOneDrive - -KeepOneDrive, which requires -Debloat
-    #   Restore                                       - restore a backup
+    #   RestoreDefaults / RestoreDefaultsAllUsers     - set the script's settings back to the Windows defaults
 
     [Parameter(ParameterSetName = 'AllUsers', Mandatory = $true,
         HelpMessage = "Apply settings to all existing user accounts (excluding Default).")]
     [Parameter(ParameterSetName = 'AllUsersKeepOneDrive', Mandatory = $true)]
+    [Parameter(ParameterSetName = 'RestoreDefaultsAllUsers', Mandatory = $true)]
     [switch]$AllUsers,
 
     [Parameter(ParameterSetName = 'CurrentUser', HelpMessage = "Debloat apps listed within the configuration file (and uninstall OneDrive).")]
@@ -68,16 +66,10 @@ param(
     [Parameter(ParameterSetName = 'AllUsersKeepOneDrive', Mandatory = $true)]
     [switch]$KeepOneDrive,
 
-    [Parameter(ParameterSetName = 'Restore', Mandatory = $true,
-        HelpMessage = "Restore a backup from a previous run.")]
-    [switch]$Restore,
-
-    # Not used by -Restore.
-    [Parameter(ParameterSetName = 'CurrentUser', HelpMessage = "Disable backups.")]
-    [Parameter(ParameterSetName = 'AllUsers')]
-    [Parameter(ParameterSetName = 'CurrentUserKeepOneDrive')]
-    [Parameter(ParameterSetName = 'AllUsersKeepOneDrive')]
-    [switch]$NoBackups,
+    [Parameter(ParameterSetName = 'RestoreDefaults', Mandatory = $true,
+        HelpMessage = "Set the script's settings back to the Windows defaults.")]
+    [Parameter(ParameterSetName = 'RestoreDefaultsAllUsers', Mandatory = $true)]
+    [switch]$RestoreDefaults,
 
     # Common Parameter (available in all sets)
     [Parameter(Mandatory = $false, HelpMessage = "Disable waiting on exit.")]
@@ -136,6 +128,7 @@ try {
     $global:g_scriptParentDir = $scriptParentDir
 
     $global:g_AllUsers = $AllUsers.IsPresent
+    $global:g_RestoreDefaults = $RestoreDefaults.IsPresent
 
     # -Verbose shows per-item detail lines (Write-Status -Detail).
     # Reset the preference so built-in cmdlets don't add their own VERBOSE output.
@@ -143,8 +136,6 @@ try {
     $VerbosePreference = 'SilentlyContinue'
 
     $global:g_RegistryTweaksEnabled = $true
-    $global:g_BackupsEnabled = !$NoBackups
-    $global:g_BackupDirectory = (Join-Path $global:g_scriptParentDir "backups\$(Get-date -Format 'dd-MM-yy_HH-mm-ss')")
 
     # PRE-REQUISITES CHECK
 
@@ -162,15 +153,6 @@ try {
         throw "The script is elevated as a different account than the signed-in user. Run it from an administrator account, or use -AllUsers."
     }
 
-    # Check for whether to enable backups or not.
-    # Disable if running in Windows Sandbox as read-only access and... it's a sandbox.
-
-    $isSandbox = [Environment]::UserName -eq 'WDAGUtilityAccount'
-
-    if ($isSandbox) {
-        $global:g_BackupsEnabled = $false
-    }
-
     # Check for >1 user logged in when -AllUsers is used.
 
     if ($global:g_AllUsers) {
@@ -186,38 +168,46 @@ try {
 
     Write-Host "Windows 11 Initialisation Tweaks" -ForegroundColor Cyan
 
-    # RESTORE MODE
-
-    if ($Restore) {
-        Write-Host "Mode: Restore | Edition: $edition" -ForegroundColor DarkGray
-        Restore-Backup
-        return
+    if ($RestoreDefaults) {
+        Write-Host "Mode: Restore defaults ($($modeText.ToLower())) | Edition: $edition" -ForegroundColor DarkGray
+    }
+    else {
+        Write-Host "Mode: $modeText | Edition: $edition | Debloat: $($onOff[[bool]$Debloat])" -ForegroundColor DarkGray
     }
 
-    Write-Host "Mode: $modeText | Edition: $edition | Backups: $($onOff[[bool]$global:g_BackupsEnabled]) | Debloat: $($onOff[[bool]$Debloat])" -ForegroundColor DarkGray
-
     Write-Status -Status ACTION -Message "Preparing..."
+
+    # Every tweak needs a matching file in assets\reg-defaults so it can be undone with -RestoreDefaults.
+    $missingDefaults = @(Get-MissingRegDefaults -AssetsPath (Join-Path $global:g_scriptParentDir "assets"))
+
+    foreach ($missing in $missingDefaults) {
+        Write-Status -Status WARN -Message "No default file for $missing. It won't be restored by -RestoreDefaults." -Indent 1
+    }
+
+    if ($RestoreDefaults) {
+        Write-Status -Status WARN -Message "Every setting this script changes will be reset to the Windows default, including the privacy options chosen during Windows setup. This is not a restore of your previous settings." -Indent 1
+
+        if ($edition -notlike 'Core*') {
+            Write-Status -Status WARN -Message "Every Group Policy setting this script uses will be set to Not Configured, even if it was set by you or someone else, not by this script. Other policies are left alone." -Indent 1
+        }
+        Write-Host
+        $confirm = Read-Host "Type Y to continue"
+
+        if ($confirm -notmatch '^\s*y(es)?\s*$') {
+            Write-Status -Status INFO -Message "Cancelled. Nothing was changed." -Indent 1
+            return
+        }
+    }
 
     # Windows 11 Home is not officially supported (it doesn't apply local Group Policy).
     if ($edition -like 'Core*') {
         Write-Status -Status WARN -Message "Windows 11 Home is not officially supported. Group Policy settings will be skipped and some tweaks may not work correctly." -Indent 1
     }
 
-    if ($isSandbox) {
-        Write-Status -Status INFO -Message "Windows Sandbox detected. Backups are disabled." -Indent 1
-    }
-
     $removeOneDrive = $Debloat -and !$KeepOneDrive
 
     if ($removeOneDrive) {
         Write-Status -Status WARN -Message "OneDrive will be uninstalled. Make sure your files are synced and available offline, or re-run with -KeepOneDrive." -Indent 1
-    }
-
-    # INITIALISE BACKUPS
-
-    if ($global:g_BackupsEnabled -eq $true) {
-        # Initialise the backup folders for the script run.
-        New-BackupDirectory -BackupPath $global:g_BackupDirectory
     }
 
     # STOP EXPLORER
@@ -233,9 +223,16 @@ try {
 
     if ($global:g_RegistryTweaksEnabled -eq $true -and $explorerStopSuccess -eq $true) {
 
-        Write-Status -Status ACTION -Message "Applying registry tweaks..."
+        if ($RestoreDefaults) {
+            Write-Status -Status ACTION -Message "Restoring registry defaults..."
+            $regFolder = "assets\reg-defaults"
+        }
+        else {
+            Write-Status -Status ACTION -Message "Applying registry tweaks..."
+            $regFolder = "assets\reg"
+        }
 
-        $keyArray = Get-ChildItem -Path (Join-Path $global:g_scriptParentDir "assets\reg") -Include *.reg -Recurse -ErrorAction SilentlyContinue
+        $keyArray = Get-ChildItem -Path (Join-Path $global:g_scriptParentDir $regFolder) -Include *.reg -Recurse -ErrorAction SilentlyContinue
 
         $argParams = @{
             KeyArray = $keyArray
@@ -252,10 +249,9 @@ try {
 
     $policyFile = Join-Path $global:g_scriptParentDir "assets\txt\policies.txt"
 
-    # Skipped if the backup folder couldn't be created (same as the registry tweaks),
-    # and on Windows 11 Home, which doesn't apply local Group Policy.
-    if ($global:g_RegistryTweaksEnabled -eq $true -and $edition -notlike 'Core*' -and (Test-Path -Path $policyFile -PathType Leaf)) {
-        Import-Policies -PolicyFile $policyFile
+    # Skipped on Windows 11 Home, which doesn't apply local Group Policy.
+    if ($edition -notlike 'Core*' -and (Test-Path -Path $policyFile -PathType Leaf)) {
+        Import-Policies -PolicyFile $policyFile -Clear:$RestoreDefaults
     }
 
     # RUN DEBLOAT
@@ -276,56 +272,61 @@ try {
         }
     }
 
-    # PUBLIC DESKTOP SHORTCUTS
+    # The remaining tweaks aren't undone by -RestoreDefaults (see the README).
 
-    $publicDesktopShortcuts = @(
-        'Microsoft Edge.lnk'
-    )
+    if (!$RestoreDefaults) {
 
-    Remove-PublicDesktopShortcuts -ShortcutArray $publicDesktopShortcuts
+        # PUBLIC DESKTOP SHORTCUTS
 
-    # NOTEPAD SETTINGS (CURRENT USER)
+        $publicDesktopShortcuts = @(
+            'Microsoft Edge.lnk'
+        )
 
-    Write-Status -Status ACTION -Message "Applying Notepad settings..."
-    try {
+        Remove-PublicDesktopShortcuts -ShortcutArray $publicDesktopShortcuts
 
-        $notepadTweakPath = (Join-Path $global:g_scriptParentDir "assets\dat\WindowsNotepad\Settings.dat")
+        # NOTEPAD SETTINGS (CURRENT USER)
 
-        $argParams = @{
-            TweakPath = $notepadTweakPath
+        Write-Status -Status ACTION -Message "Applying Notepad settings..."
+        try {
+
+            $notepadTweakPath = (Join-Path $global:g_scriptParentDir "assets\dat\WindowsNotepad\Settings.dat")
+
+            $argParams = @{
+                TweakPath = $notepadTweakPath
+            }
+
+            if ($global:g_AllUsers) {
+                $argParams.AllUsers = $true
+            }
+
+            # Import-NotepadTweaks reports its own result.
+            $null = Import-NotepadTweaks @argParams
+        }
+        catch {
+            Write-Status -Status FAIL -Message "Failed to apply Notepad tweaks. Error: $($_.Exception.Message)" -Indent 1
         }
 
-        if ($global:g_AllUsers) {
-            $argParams.AllUsers = $true
+        # ONEDRIVE REMOVAL
+        # Only with -Debloat, unless -KeepOneDrive is used.
+
+        # Modes:
+        # CurrentUser: Only run HKCU uninstallers.
+        # AllUsers: Run uninstallers found in HKCU and HKLM, and notify of other user installations (if applicable).
+
+        if ($removeOneDrive) {
+            $argParams = @{}
+
+            if ($global:g_AllUsers) {
+                $argParams.AllUsers = $true
+            }
+
+            Remove-OneDrive @argParams
         }
 
-        # Import-NotepadTweaks reports its own result.
-        $null = Import-NotepadTweaks @argParams
+        # ENABLE MS UPDATE
+
+        Enable-MicrosoftUpdate
     }
-    catch {
-        Write-Status -Status FAIL -Message "Failed to apply Notepad tweaks. Error: $($_.Exception.Message)" -Indent 1
-    }
-
-    # ONEDRIVE REMOVAL
-    # Only with -Debloat, unless -KeepOneDrive is used.
-
-    # Modes:
-    # CurrentUser: Only run HKCU uninstallers.
-    # AllUsers: Run uninstallers found in HKCU and HKLM, and notify of other user installations (if applicable).
-
-    if ($removeOneDrive) {
-        $argParams = @{}
-
-        if ($global:g_AllUsers) {
-            $argParams.AllUsers = $true
-        }
-
-        Remove-OneDrive @argParams
-    }
-
-    # ENABLE MS UPDATE
-
-    Enable-MicrosoftUpdate
 
     # RESURRECT EXPLORER
 
@@ -347,6 +348,11 @@ try {
 
     # REFRESH DESKTOP
     Update-Desktop
+
+    if ($RestoreDefaults) {
+        Write-Status -Status INFO -Message "Some settings can't be restored automatically. See Restoring Windows Defaults in the README." -Indent 1
+        Write-Status -Status INFO -Message "Sign out and back in (or restart) to finish restoring." -Indent 1
+    }
 }
 catch {
     Write-Status -Status FAIL -Message $_.Exception.Message -Indent 1

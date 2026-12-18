@@ -4,33 +4,38 @@
 
 .DESCRIPTION
     This script provides several functional and privacy related tweaks to Windows 11.
+    Run it without -Tweaks, -Debloat or -RestoreDefaults to choose what to do from a menu.
     For further information on the script actions, please see: https://github.com/mmotti/Windows-11-Initialisation-Tweaks?tab=readme-ov-file#features
 
-.PARAMETER AllUsers
-    A switch parameter. If present, the script will attempt to apply relevant settings
-    (like specific registry tweaks) to the each user profile (including the current user).
+.PARAMETER Tweaks
+    Apply the registry tweaks, Group Policy settings and other settings.
+    Can be combined with -Debloat.
 
 .PARAMETER Debloat
-    A switch parameter. If present, the script will attempt to debloat Windows by removing packages specified
-    within the configuration file, and uninstall OneDrive (unless -KeepOneDrive is used).
+    Remove the apps listed within the configuration file, and uninstall OneDrive (unless -KeepOneDrive is used).
+    Can be combined with -Tweaks.
 
 .PARAMETER KeepOneDrive
-    A switch parameter. Use with -Debloat to keep OneDrive installed.
+    Use with -Debloat to keep OneDrive installed.
 
 .PARAMETER RestoreDefaults
-    A switch parameter. Sets each setting the script changes back to the Windows default
+    Set each setting the script changes back to the Windows default
     (registry values, and the Group Policy settings set back to Not Configured).
-    Use with -AllUsers to restore the defaults for every user profile.
+
+.PARAMETER AllUsers
+    Apply to each user profile (including the current user) instead of only the current user.
+    Works with every option, and with the menu.
 
 .PARAMETER NoWait
-    A switch parameter. If present, the script will not pause at the end of execution.
+    Do not pause at the end of execution.
 
 .PARAMETER Verbose
     Show every individual change (each registry file, policy and app) instead of a summary.
 
 .EXAMPLE
     .\Run.ps1
-    See basic and advanced usage instructions here: https://github.com/mmotti/Windows-11-Initialisation-Tweaks?tab=readme-ov-file#usage
+    .\Run.ps1 -Tweaks -Debloat -AllUsers
+    See basic and advanced usage instructions here: https://github.com/mmotti/Windows-11-Initialisation-Tweaks?tab=readme-ov-file#options
 
 .LINK
     https://github.com/mmotti/Windows-11-Initialisation-Tweaks
@@ -38,70 +43,62 @@
 .NOTES
     Author: mmotti (https://github.com/mmotti)
     Requires Windows 11 (Build 22000+).
-    Requires PowerShell 5.1 or higher.
+    Requires PowerShell 5.1 or higher and administrator rights.
     Ensure the 'assets' folder structure exists relative to the script.
 #>
 
-[CmdletBinding(DefaultParameterSetName = 'CurrentUser')] # Define the default behaviour set
+[CmdletBinding(DefaultParameterSetName = 'Menu')]
 param(
-    # Parameter Sets:
-    #   CurrentUser / AllUsers                        - normal runs (-Debloat optional)
-    #   CurrentUserKeepOneDrive / AllUsersKeepOneDrive - -KeepOneDrive, which requires -Debloat
-    #   RestoreDefaults / RestoreDefaultsAllUsers     - set the script's settings back to the Windows defaults
+    # No option switches = show the menu.
 
-    [Parameter(ParameterSetName = 'AllUsers', Mandatory = $true,
-        HelpMessage = "Apply settings to all existing user accounts (excluding Default).")]
-    [Parameter(ParameterSetName = 'AllUsersKeepOneDrive', Mandatory = $true)]
-    [Parameter(ParameterSetName = 'RestoreDefaultsAllUsers', Mandatory = $true)]
-    [switch]$AllUsers,
+    [Parameter(ParameterSetName = 'Tweaks', Mandatory = $true,
+        HelpMessage = "Apply the registry tweaks, Group Policy settings and other settings.")]
+    [Parameter(ParameterSetName = 'TweaksDebloat', Mandatory = $true)]
+    [switch]$Tweaks,
 
-    [Parameter(ParameterSetName = 'CurrentUser', HelpMessage = "Debloat apps listed within the configuration file (and uninstall OneDrive).")]
-    [Parameter(ParameterSetName = 'AllUsers')]
-    [Parameter(ParameterSetName = 'CurrentUserKeepOneDrive', Mandatory = $true)]
-    [Parameter(ParameterSetName = 'AllUsersKeepOneDrive', Mandatory = $true)]
+    [Parameter(ParameterSetName = 'Debloat', Mandatory = $true,
+        HelpMessage = "Remove the apps listed within the configuration file (and uninstall OneDrive).")]
+    [Parameter(ParameterSetName = 'TweaksDebloat', Mandatory = $true)]
     [switch]$Debloat,
 
-    [Parameter(ParameterSetName = 'CurrentUserKeepOneDrive', Mandatory = $true,
-        HelpMessage = "Keep OneDrive installed when using -Debloat.")]
-    [Parameter(ParameterSetName = 'AllUsersKeepOneDrive', Mandatory = $true)]
+    [Parameter(ParameterSetName = 'Debloat', HelpMessage = "Keep OneDrive installed when using -Debloat.")]
+    [Parameter(ParameterSetName = 'TweaksDebloat')]
     [switch]$KeepOneDrive,
 
     [Parameter(ParameterSetName = 'RestoreDefaults', Mandatory = $true,
         HelpMessage = "Set the script's settings back to the Windows defaults.")]
-    [Parameter(ParameterSetName = 'RestoreDefaultsAllUsers', Mandatory = $true)]
     [switch]$RestoreDefaults,
 
-    # Common Parameter (available in all sets)
+    # Usable with any option.
+
+    [Parameter(Mandatory = $false, HelpMessage = "Apply to all existing user accounts (excluding Default).")]
+    [switch]$AllUsers,
+
     [Parameter(Mandatory = $false, HelpMessage = "Disable waiting on exit.")]
     [switch]$NoWait
 )
 
 Clear-Host
 
-# CHECK CONSOLE PROCESS
-
 if (([Environment]::Is64BitOperatingSystem) -and -not ([Environment]::Is64BitProcess)) {
     throw "Please use the standard PowerShell or Terminal application (not the x86 version)."
 }
 
-# CHECK ASSET EXISTENCE
+# LOAD FUNCTIONS
 
 $scriptPath = $MyInvocation.MyCommand.Path
 $scriptParentDir = Split-Path $scriptPath -Parent
 
-$ps1Path = Join-Path $scriptParentDir "assets\ps1"
-$ps1Functions = Join-Path $ps1Path "Functions.ps1"
-
-$ps1Path, $ps1Functions | ForEach-Object {
-    if (!(Test-Path -Path $_)) {
-        throw "Path not found: $_"
-    }
-}
-
-# FUNCTION IMPORT
-
 try {
-    . $ps1Functions
+    $functionFiles = @(Get-ChildItem -Path (Join-Path $scriptParentDir "assets\ps1") -Filter *.ps1 -File -ErrorAction Stop)
+
+    if ($functionFiles.Count -eq 0) {
+        throw "No function files found in assets\ps1."
+    }
+
+    foreach ($file in $functionFiles) {
+        . $file.FullName
+    }
 }
 catch {
     # Write-Status may not exist if the import failed.
@@ -119,239 +116,114 @@ catch {
     exit 1
 }
 
-# MAIN SCRIPT BODY
+# MAIN
 
-# Try wrapper so we can make use of finally.
 try {
-
     $global:g_scriptPath = $scriptPath
     $global:g_scriptParentDir = $scriptParentDir
+    $global:g_RegistryTweaksEnabled = $true
 
-    $global:g_AllUsers = $AllUsers.IsPresent
-    $global:g_RestoreDefaults = $RestoreDefaults.IsPresent
-
-    # -Verbose shows per-item detail lines (Write-Status -Detail).
-    # Reset the preference so built-in cmdlets don't add their own VERBOSE output.
+    # Stop built-in cmdlets adding their own verbose output.
     $global:g_Verbose = $VerbosePreference -eq 'Continue'
     $VerbosePreference = 'SilentlyContinue'
 
-    $global:g_RegistryTweaksEnabled = $true
-
-    # PRE-REQUISITES CHECK
-
-    # Are we running Windows 11?
-    if ([System.Environment]::OSVersion.Version.Build -lt 22000) {
-        throw "Windows 11 is required for this script to run."
-    }
-
     $edition = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').EditionID
-
-    # Make sure we're running as the signed-in user (not elevated with another admin's credentials).
-    # Only matters in Current User mode; -AllUsers targets profiles directly.
-
-    if (!$global:g_AllUsers -and !(Test-IsInteractiveUser)) {
-        throw "The script is elevated as a different account than the signed-in user. Run it from an administrator account, or use -AllUsers."
-    }
-
-    # Check for >1 user logged in when -AllUsers is used.
-
-    if ($global:g_AllUsers) {
-        if ((Get-ActiveUserSessionCount) -gt 1) {
-            throw "There is more than one active user session. -AllUsers requires that you are the only signed-in user."
-        }
-    }
-
-    # HEADER
-
-    $onOff = @{ $true = "On"; $false = "Off" }
-    $modeText = if ($global:g_AllUsers) { "All users" } else { "Current user" }
+    $isHome = $edition -like 'Core*'
 
     Write-Host "Windows 11 Initialisation Tweaks" -ForegroundColor Cyan
 
-    if ($RestoreDefaults) {
-        Write-Host "Mode: Restore defaults ($($modeText.ToLower())) | Edition: $edition" -ForegroundColor DarkGray
-    }
-    else {
-        Write-Host "Mode: $modeText | Edition: $edition | Debloat: $($onOff[[bool]$Debloat])" -ForegroundColor DarkGray
-    }
+    # MENU / SWITCHES
 
-    Write-Status -Status ACTION -Message "Preparing..."
+    $fromMenu = $PSCmdlet.ParameterSetName -eq 'Menu'
 
-    # Every tweak needs a matching file in assets\reg-defaults so it can be undone with -RestoreDefaults.
-    $missingDefaults = @(Get-MissingRegDefaults -AssetsPath (Join-Path $global:g_scriptParentDir "assets"))
+    if ($fromMenu) {
+        $options = Show-RunMenu -AllUsers:$AllUsers
 
-    foreach ($missing in $missingDefaults) {
-        Write-Status -Status WARN -Message "No default file for $missing. It won't be restored by -RestoreDefaults." -Indent 1
-    }
-
-    if ($RestoreDefaults) {
-        Write-Status -Status WARN -Message "Every setting this script changes will be reset to the Windows default, including the privacy options chosen during Windows setup. This is not a restore of your previous settings." -Indent 1
-
-        if ($edition -notlike 'Core*') {
-            Write-Status -Status WARN -Message "Every Group Policy setting this script uses will be set to Not Configured, even if it was set by you or someone else, not by this script. Other policies are left alone." -Indent 1
-        }
-        Write-Host
-        $confirm = Read-Host "Type Y to continue"
-
-        if ($confirm -notmatch '^\s*y(es)?\s*$') {
-            Write-Status -Status INFO -Message "Cancelled. Nothing was changed." -Indent 1
+        if (!$options) {
             return
         }
     }
+    else {
+        $options = @{
+            Tweaks          = $Tweaks.IsPresent
+            Debloat         = $Debloat.IsPresent
+            RemoveOneDrive  = $Debloat.IsPresent -and !$KeepOneDrive
+            RestoreDefaults = $RestoreDefaults.IsPresent
+            AllUsers        = $AllUsers.IsPresent
+        }
+    }
 
-    # Windows 11 Home is not officially supported (it doesn't apply local Group Policy).
-    if ($edition -like 'Core*') {
+    $global:g_AllUsers = $options.AllUsers
+    $global:g_RestoreDefaults = $options.RestoreDefaults
+
+    # Debloat on its own doesn't touch the registry or policies.
+    $changesSettings = $options.Tweaks -or $options.RestoreDefaults
+
+    Assert-Prerequisites
+    Write-RunHeader -Edition $edition -Options $options
+
+    # PREPARE
+
+    Write-Status -Status ACTION -Message "Preparing..."
+
+    # Clear up after any previous run that was closed early.
+    Remove-StaleTempFiles
+
+    if ($changesSettings) {
+        Test-RegDefaults
+    }
+
+    if ($options.RestoreDefaults -and !(Confirm-RestoreDefaults -IsHome:$isHome)) {
+        return
+    }
+
+    # Home doesn't support local Group Policy.
+    if ($isHome) {
         Write-Status -Status WARN -Message "Windows 11 Home is not officially supported. Group Policy settings will be skipped and some tweaks may not work correctly." -Indent 1
     }
 
-    $removeOneDrive = $Debloat -and !$KeepOneDrive
-
-    if ($removeOneDrive) {
+    # Already shown by the menu.
+    if ($options.RemoveOneDrive -and !$fromMenu) {
         Write-Status -Status WARN -Message "OneDrive will be uninstalled. Make sure your files are synced and available offline, or re-run with -KeepOneDrive." -Indent 1
     }
 
     # STOP EXPLORER
+    if ($changesSettings) {
+        $explorerStopped = Stop-Explorer
 
-    $explorerStopSuccess = Stop-Explorer
-
-    if (!$explorerStopSuccess) {
-        Write-Status -Status WARN -Message "Explorer could not be stopped. Registry tweaks will be skipped." -Indent 1
-    }
-
-    # PERFORM REGISTRY TWEAKS
-    # Skipped if explorer could not be stopped.
-
-    if ($global:g_RegistryTweaksEnabled -eq $true -and $explorerStopSuccess -eq $true) {
-
-        if ($RestoreDefaults) {
-            Write-Status -Status ACTION -Message "Restoring registry defaults..."
-            $regFolder = "assets\reg-defaults"
-        }
-        else {
-            Write-Status -Status ACTION -Message "Applying registry tweaks..."
-            $regFolder = "assets\reg"
-        }
-
-        $keyArray = Get-ChildItem -Path (Join-Path $global:g_scriptParentDir $regFolder) -Include *.reg -Recurse -ErrorAction SilentlyContinue
-
-        $argParams = @{
-            KeyArray = $keyArray
-        }
-
-        if ($global:g_AllUsers) {
-            $argParams.AllUsers = $true
-        }
-
-        Import-RegKeys @argParams
-    }
-
-    # APPLY GROUP POLICY SETTINGS
-
-    $policyFile = Join-Path $global:g_scriptParentDir "assets\txt\policies.txt"
-
-    # Skipped on Windows 11 Home, which doesn't apply local Group Policy.
-    if ($edition -notlike 'Core*' -and (Test-Path -Path $policyFile -PathType Leaf)) {
-        Import-Policies -PolicyFile $policyFile -Clear:$RestoreDefaults
-    }
-
-    # RUN DEBLOAT
-
-    if ($Debloat) {
-
-        $debloatPath = Join-Path -Path $global:g_scriptParentDir -ChildPath "assets\txt\debloat.txt"
-
-        if (Test-Path -Path $debloatPath -PathType Leaf) {
-
-            $argParams = @{}
-
-            if ($global:g_AllUsers) {
-                $argParams.AllUsers = $true
-            }
-
-            Start-Debloat -DebloatConfig $debloatPath @argParams
+        if (!$explorerStopped) {
+            Write-Status -Status WARN -Message "Explorer could not be stopped. Registry tweaks will be skipped." -Indent 1
         }
     }
 
-    # The remaining tweaks aren't undone by -RestoreDefaults (see the README).
+    # REGISTRY
 
-    if (!$RestoreDefaults) {
-
-        # PUBLIC DESKTOP SHORTCUTS
-
-        $publicDesktopShortcuts = @(
-            'Microsoft Edge.lnk'
-        )
-
-        Remove-PublicDesktopShortcuts -ShortcutArray $publicDesktopShortcuts
-
-        # NOTEPAD SETTINGS (CURRENT USER)
-
-        Write-Status -Status ACTION -Message "Applying Notepad settings..."
-        try {
-
-            $notepadTweakPath = (Join-Path $global:g_scriptParentDir "assets\dat\WindowsNotepad\Settings.dat")
-
-            $argParams = @{
-                TweakPath = $notepadTweakPath
-            }
-
-            if ($global:g_AllUsers) {
-                $argParams.AllUsers = $true
-            }
-
-            # Import-NotepadTweaks reports its own result.
-            $null = Import-NotepadTweaks @argParams
-        }
-        catch {
-            Write-Status -Status FAIL -Message "Failed to apply Notepad tweaks. Error: $($_.Exception.Message)" -Indent 1
-        }
-
-        # ONEDRIVE REMOVAL
-        # Only with -Debloat, unless -KeepOneDrive is used.
-
-        # Modes:
-        # CurrentUser: Only run HKCU uninstallers.
-        # AllUsers: Run uninstallers found in HKCU and HKLM, and notify of other user installations (if applicable).
-
-        if ($removeOneDrive) {
-            $argParams = @{}
-
-            if ($global:g_AllUsers) {
-                $argParams.AllUsers = $true
-            }
-
-            Remove-OneDrive @argParams
-        }
-
-        # ENABLE MS UPDATE
-
-        Enable-MicrosoftUpdate
+    if ($explorerStopped) {
+        Invoke-RegistryTweaks -Defaults:$options.RestoreDefaults
     }
 
-    # RESURRECT EXPLORER
+    # GROUP POLICY
 
-    Write-Status -Status ACTION -Message "Finishing up..."
-
-    if ($explorerStopSuccess) {
-        Start-Process -FilePath "explorer.exe"
-        Write-Status -Status OK -Message "Explorer restarted." -Indent 1
+    if ($changesSettings -and !$isHome) {
+        Import-Policies -PolicyFile (Join-Path $global:g_scriptParentDir "assets\txt\policies.txt") -Clear:$options.RestoreDefaults
     }
 
-    # APPLY WALLPAPER CHANGES
+    # DEBLOAT
 
-    if (Update-Wallpaper) {
-        Write-Status -Status OK -Message "Wallpaper applied." -Indent 1
-    }
-    else {
-        Write-Status -Status FAIL -Message "Failed to apply wallpaper." -Indent 1
+    if ($options.Debloat) {
+        Invoke-Debloat -RemoveOneDrive:$options.RemoveOneDrive
     }
 
-    # REFRESH DESKTOP
-    Update-Desktop
+    # OTHER TWEAKS
 
-    if ($RestoreDefaults) {
-        Write-Status -Status INFO -Message "Some settings can't be restored automatically. See Restoring Windows Defaults in the README." -Indent 1
-        Write-Status -Status INFO -Message "Sign out and back in (or restart) to finish restoring." -Indent 1
+    if ($options.Tweaks) {
+        Invoke-OtherTweaks
+    }
+
+    # FINISH
+
+    if ($changesSettings) {
+        Complete-Run -RestartExplorer:$explorerStopped
     }
 }
 catch {
@@ -361,14 +233,17 @@ catch {
 }
 finally {
     # Never leave the user without a taskbar if the script stopped early.
-    if ($explorerStopSuccess -and !(Get-Process -Name explorer -ErrorAction SilentlyContinue)) {
+    if ($explorerStopped -and !(Get-Process -Name explorer -ErrorAction SilentlyContinue)) {
         Start-Process -FilePath "explorer.exe"
+    }
+
+    # LGPO.exe is only left in TEMP if the script folder was read-only.
+    if ($global:g_LgpoTempPath -and (Test-Path -LiteralPath $global:g_LgpoTempPath)) {
+        Remove-Item -LiteralPath $global:g_LgpoTempPath -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     # SCRIPT CLEAN-UP
     Get-Variable -Scope Global -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "g_*" } | ForEach-Object { $_ | Remove-Variable -ErrorAction SilentlyContinue }
-
-    # SCRIPT COMPLETE
 
     Write-Host
     if ($scriptFailed) {

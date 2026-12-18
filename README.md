@@ -5,14 +5,14 @@
 This PowerShell script helps streamline the setup of a fresh Windows 11 installation by applying various customization tweaks, privacy enhancements, and debloating options.
 
 > [!WARNING]
-> **`-Debloat` uninstalls OneDrive.** If you use OneDrive (including Desktop, Documents or Pictures backup), make sure your files are synced and set to *Always keep on this device* first, as online-only files can't be opened once it's removed. `-RestoreDefaults` does not reinstall it. To debloat but keep OneDrive, add `-KeepOneDrive`.
+> **Debloating can uninstall OneDrive.** The menu asks first; with switches, `-Debloat` removes it unless you add `-KeepOneDrive`. If you use OneDrive (including Desktop, Documents or Pictures backup), make sure your files are synced and set to *Always keep on this device* first, as online-only files can't be opened once it's removed. Restoring defaults does not reinstall it.
 
 **⚠️ Important:**
 - This script modifies system settings.
-- **Administrator elevation is required.**
+- **Administrator rights are required.** The script relaunches itself as administrator if needed. Standard (non-admin) accounts can't run it for themselves; run it from an administrator account with `-AllUsers` instead.
 - Use at your own risk.
 - **Only Windows 11 Pro is officially supported.** Windows 11 Home may not work correctly, and the Group Policy settings (marked [`GP`](#features)) are skipped on Home.
-- The script's settings can be set back to the Windows defaults with [`-RestoreDefaults`](#restoring-windows-defaults).
+- The script's settings can be set back to the Windows defaults. See [Restoring Windows Defaults](#restoring-windows-defaults).
 - Your theme and wallpaper are replaced, and clipboard history and Phone Link are turned off. See [Features](#features) for everything that changes.
 
 ## Features
@@ -114,81 +114,69 @@ Click a section to expand it. Items marked `GP` are applied as local Group Polic
 
 *   Windows 11 Pro (Build 22000 or higher)
 *   PowerShell 5.1 or higher
-*   Administrator privileges
-*   Internet access to download Microsoft's [LGPO.exe](https://www.microsoft.com/download/details.aspx?id=55319) on first run. It's saved to `bin` and reused (or place `LGPO.exe` in `bin` yourself to run offline)
+*   An administrator account
+*   Internet access to download Microsoft's [LGPO.exe](https://www.microsoft.com/download/details.aspx?id=55319). When running a downloaded copy, it's saved to `bin` and reused (or place `LGPO.exe` in `bin` yourself to run offline)
 
-## Installation
+## Quick Start
 
-1.  Download the script files (ensure you have `Run.ps1` and the [assets](assets) folder in the same directory). You can clone the repository or download a ZIP archive.
-2.  Open PowerShell **as Administrator**.
-3.  Navigate to the script's directory using `cd`:
-    ```powershell
-    cd 'C:\path\to\your\script\directory'
-    ```
-
-## Usage
-
-### Basic Execution (Applies to Current User)
-
-This is the simplest way to run the script. It applies tweaks to the currently logged-in user profile.
+Open PowerShell and run:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File ".\Run.ps1"
+irm https://raw.githubusercontent.com/mmotti/Windows-11-Initialisation-Tweaks/main/Launch.ps1 | iex
 ```
 
----
+This downloads the script to a temporary folder, asks for administrator rights if needed, and shows a menu to choose what to do. When it finishes, the downloaded files (including LGPO.exe) are deleted, so only the changes you chose remain.
 
-### Advanced Usage & Command-Line Options
+To skip the menu, pass the [options](#options) like this:
 
-You can modify the script's behavior using different modes and switches:
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mmotti/Windows-11-Initialisation-Tweaks/main/Launch.ps1))) -Tweaks -Debloat
+```
 
-#### Script Modes
+You can read [Launch.ps1](Launch.ps1) before running it.
 
-These options change the *scope* of where the tweaks are applied:
+## Running a Downloaded Copy
 
-*   **`-AllUsers`**: Attempts to apply relevant settings (Registry HKCU tweaks, Debloating, Notepad settings, OneDrive removal) to **all existing user profiles** found on the system (excluding the Default profile). HKLM settings are applied normally.
-
-*(If no mode switch is specified, the script defaults to applying settings only to the **Current User**.)*
-
-#### Debloating
-
-*   **`-Debloat`**: Removes the apps listed in [assets/txt/debloat.txt](assets/txt/debloat.txt) and **uninstalls OneDrive**. Combine this with `-AllUsers` to control the debloating scope.
-
-    *   **Debloat for current user:**
-        ```powershell
-        powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -Debloat
-        ```
-    *   **Debloat for all current users AND future users:**
-        ```powershell
-        powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -AllUsers -Debloat
-        ```
-    *   **Debloat but keep OneDrive:**
-        ```powershell
-        powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -Debloat -KeepOneDrive
-        ```
-
-#### Misc Options
-
-*   **`-NoWait`**: Do not prompt to continue on script completion.
+1.  Download the repository (clone it or download the ZIP). Keep `Run.ps1` and the whole [assets](assets) folder together.
+2.  Open PowerShell in that folder and run:
     ```powershell
-    powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -NoWait
-    ```
-*   **`-RestoreDefaults`**: Set the script's settings back to the Windows defaults. Add `-AllUsers` to do this for every user. See [Restoring Windows Defaults](#restoring-windows-defaults).
-    ```powershell
-    powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -RestoreDefaults
-    ```
-*   **`-Verbose`**: Show every individual change (each registry file, policy and app) instead of a summary.
-    ```powershell
-    powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -Verbose
+    powershell -ExecutionPolicy Bypass -File ".\Run.ps1"
     ```
 
----
+Without options, a menu asks what to do and who for. Add [options](#options) to skip it.
 
-### Examples Combining Options
+## Options
 
-*   **Apply tweaks and debloat for ALL current users and remove provisioned apps for future users:**
+Choose what to do with one of these (or with `-Tweaks -Debloat` for both). With none of them, the menu appears.
+
+| Option | What it does |
+| :----- | :----------- |
+| `-Tweaks` | Applies the registry tweaks, Group Policy settings, Notepad settings and the other items in [Features](#features). |
+| `-Debloat` | Removes the apps in [debloat.txt](assets/txt/debloat.txt) and uninstalls OneDrive. |
+| `-RestoreDefaults` | Sets the script's settings back to the Windows defaults. See [Restoring Windows Defaults](#restoring-windows-defaults). |
+
+These work with any of the above, and with the menu:
+
+| Option | What it does |
+| :----- | :----------- |
+| `-KeepOneDrive` | Keeps OneDrive installed. Only with `-Debloat`. |
+| `-AllUsers` | Applies to every existing user profile instead of only the current user. See [How Modes Affect Actions](#how-modes-affect-actions). With the menu, skips the "who for" question. |
+| `-NoWait` | Doesn't pause when the script finishes. |
+| `-Verbose` | Shows every individual change (each registry file, policy and app) instead of a summary. |
+
+### Examples
+
+*   **Tweaks for the current user:**
     ```powershell
-    powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -AllUsers -Debloat
+    powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -Tweaks
+    ```
+*   **Tweaks and debloat for all users, keeping OneDrive:**
+    ```powershell
+    powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -Tweaks -Debloat -AllUsers -KeepOneDrive
+    ```
+*   **Debloat only:**
+    ```powershell
+    powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -Debloat
     ```
 
 ---
@@ -227,8 +215,8 @@ You can easily use this script to initialize a Windows Sandbox environment on la
   </MappedFolders>
   <LogonCommand>
     <!-- Command to run the script inside the Sandbox -->
-    <!-- Example: Run default tweaks and don't wait -->
-    <Command>powershell.exe -ExecutionPolicy Bypass -File C:\Tweaks\Run.ps1 -NoWait</Command>
+    <!-- Example: Apply the tweaks and don't wait -->
+    <Command>powershell.exe -ExecutionPolicy Bypass -File C:\Tweaks\Run.ps1 -Tweaks -NoWait</Command>
   </LogonCommand>
 </Configuration>
 ```
@@ -241,7 +229,7 @@ Save this configuration as a `.wsb` file (e.g., `SandboxTweak.wsb`) and double-c
 
 *   **Group Policy:** Settings in [assets/txt/policies.txt](assets/txt/policies.txt) (LGPO text format) are applied as local Group Policy using LGPO.exe, alongside any existing local policies. Skipped on Windows 11 Home.
 *   **Explorer Restart:** The script temporarily stops `explorer.exe` to ensure certain settings (like taskbar alignment and icon sizes) apply correctly. It will restart Explorer automatically before finishing.
-*   **New Users:** Group Policy settings apply to every user, including users created later. Other per-user tweaks are not applied to new users automatically: once a new user has signed in for the first time, run the script as that user, or run it as an administrator with `-AllUsers`.
+*   **New Users:** Group Policy settings apply to every user, including users created later. Other per-user tweaks are not applied to new users automatically: once a new user has signed in for the first time, run the script as that user if they're an administrator, or from an administrator account with `-AllUsers`.
 *   **Compatibility:** While designed for Windows 11, some tweaks might work on Windows 10, but this is not tested or guaranteed.
 
 ### Restoring Windows Defaults
@@ -252,7 +240,7 @@ To set everything the script changes back to how Windows ships, run:
 powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -RestoreDefaults
 ```
 
-Add `-AllUsers` to restore the defaults for every user profile. You'll be asked to confirm first. The script then:
+You can also choose **Restore Windows defaults** from the menu. Add `-AllUsers` to restore the defaults for every user profile. You'll be asked to confirm first. The script then:
 
 *   **Registry:** applies the matching file in [assets/reg-defaults](assets/reg-defaults) for each tweak. Settings that Windows doesn't store until you change them are removed, and the rest are set to their default value.
 *   **Group Policy:** sets the script's policies (those in [policies.txt](assets/txt/policies.txt)) back to *Not Configured*. Your other local policies are left alone. If you had set any of these yourself, they will be Not Configured too.

@@ -1,0 +1,92 @@
+; Local Group Policy settings, applied with LGPO.exe /t (merged with existing local policy).
+; Format per setting: "; Description", then Computer|User, registry key, value name, TYPE:data.
+
+; Disable widgets
+Computer
+SOFTWARE\Policies\Microsoft\Dsh
+AllowNewsAndInterests
+DWORD:0
+
+; Disable the Widgets board
+Computer
+SOFTWARE\Policies\Microsoft\Dsh
+DisableWidgetsBoard
+DWORD:1
+
+; Disable widgets on the lock screen
+Computer
+SOFTWARE\Policies\Microsoft\Dsh
+DisableWidgetsOnLockScreen
+DWORD:1
+
+; Disable Recall
+Computer
+SOFTWARE\Policies\Microsoft\Windows\WindowsAI
+AllowRecallEnablement
+DWORD:0
+
+; Disable Recall export
+Computer
+SOFTWARE\Policies\Microsoft\Windows\WindowsAI
+AllowRecallExport
+DWORD:0
+
+; Disable Recall snapshots (all users)
+Computer
+SOFTWARE\Policies\Microsoft\Windows\WindowsAI
+DisableAIDataAnalysis
+DWORD:1
+
+; Disable Recall snapshots (user)
+User
+SOFTWARE\Policies\Microsoft\Windows\WindowsAI
+DisableAIDataAnalysis
+DWORD:1
+
+; Disable Click to Do
+Computer
+SOFTWARE\Policies\Microsoft\Windows\WindowsAI
+DisableClickToDo
+DWORD:1
+
+; Disable the Settings agent
+Computer
+SOFTWARE\Policies\Microsoft\Windows\WindowsAI
+DisableSettingsAgent
+DWORD:1
+
+; Disable Paint Cocreator
+Computer
+SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint
+DisableCocreator
+DWORD:1
+
+; Disable Paint Generative Fill
+Computer
+SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint
+DisableGenerativeFill
+DWORD:1
+
+; Disable Paint Image Creator
+Computer
+SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint
+DisableImageCreator
+DWORD:1
+
+; Turn off Windows Copilot
+User
+SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot
+TurnOffWindowsCopilot
+DWORD:1
+
+; Disable storing activity history
+Computer
+SOFTWARE\Policies\Microsoft\Windows\System
+PublishUserActivities
+DWORD:0
+
+; Disable online search suggestions in File Explorer
+User
+Software\Policies\Microsoft\Windows\Explorer
+DisableSearchBoxSuggestions
+DWORD:1

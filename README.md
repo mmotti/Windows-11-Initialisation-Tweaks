@@ -8,7 +8,8 @@ This PowerShell script helps streamline the setup of a fresh Windows 11 installa
 - This script modifies system settings.
 - **Administrator elevation is required.**
 - Use at your own risk.
-- Backups are enabled by default (except in Windows Sandbox).
+- **Only Windows 11 Pro is officially supported.** Windows 11 Home may not work correctly, and Group Policy settings are skipped on Home.
+- Backups are enabled by default (except in Windows Sandbox) and can be restored with [`-Restore`](#restoring-a-backup).
 
 ## Features
 
@@ -41,10 +42,7 @@ This script performs a range of actions, including:
     *   Disables clipboard history.
 *   **System Configuration:**
     *   Sets Windows Terminal as the default console.
-    *   Set Balanced as the active power plan.
-    *   Disables sleep mode on AC power if no battery is detected.
     *   Disables Fast Startup.
-    *   Enables RDP (registry settings and firewall rules).
     *   Enables "Receive updates for other Microsoft Products".
     *   Disables Windows Update Delivery Optimization (P2P downloads).
     *   Enable long paths (remove MAX_PATH limitations).
@@ -57,17 +55,17 @@ This script performs a range of actions, including:
         - Misc: Open files in a new window.
         - Enable: Word wrap, Formatting, Recent Files, Spell Check, Autocorrect.
         - Disable: Copilot.
-    *   Copies a clean Start Menu layout for new users (when using [`-DefaultUser`](#script-modes) mode).
 
 ## Prerequisites
 
-*   Windows 11 (Build 22000 or higher)
+*   Windows 11 Pro (Build 22000 or higher)
 *   PowerShell 5.1 or higher
 *   Administrator privileges
+*   Internet access to download Microsoft's [LGPO.exe](https://www.microsoft.com/download/details.aspx?id=55319) on first run. It's saved to `bin` and reused (or place `LGPO.exe` in `bin` yourself to run offline)
 
 ## Installation
 
-1.  Download the script files (ensure you have `Tweaks.ps1` and the [assets](assets) folder in the same directory). You can clone the repository or download a ZIP archive.
+1.  Download the script files (ensure you have `Run.ps1` and the [assets](assets) folder in the same directory). You can clone the repository or download a ZIP archive.
 2.  Open PowerShell **as Administrator**.
 3.  Navigate to the script's directory using `cd`:
     ```powershell
@@ -81,14 +79,9 @@ This script performs a range of actions, including:
 This is the simplest way to run the script. It applies tweaks to the currently logged-in user profile.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1"
+powershell -ExecutionPolicy Bypass -File ".\Run.ps1"
 ```
 
-### Recommended Basic Execution (Applies to Current User, then the Default User)
-```powershell
-powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1"
-powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1" -DefaultUser
-```
 ---
 
 ### Advanced Usage & Command-Line Options
@@ -100,40 +93,39 @@ You can modify the script's behavior using different modes and switches:
 These options change the *scope* of where the tweaks are applied:
 
 *   **`-AllUsers`**: Attempts to apply relevant settings (Registry HKCU tweaks, Debloating, Notepad settings, OneDrive removal) to **all existing user profiles** found on the system (excluding the Default profile). HKLM settings are applied normally.
-*   **`-DefaultUser`**: Attempts to apply relevant settings (Registry HKCU tweaks converted for Default, Debloating provisioned packages, Notepad settings, OneDrive setup removal) to the **Default User profile**. This affects **future users** created on the system. HKLM settings are applied normally.
-    *   **`-DefaultUserCustomHive "PATH\TO\NTUSER.DAT"`**: (Use with `-DefaultUser`) Specify a path to a custom `NTUSER.dat` file for the Default User profile, instead of the system's default one.
-    * **Note:** Some changes made to the Default User profile will be overwritten by Windows when a new profile is created. For more details, check out [Important Notes](#important-notes).
-
-    
 
 *(If no mode switch is specified, the script defaults to applying settings only to the **Current User**.)*
 
 #### Debloating
 
-*   **`-Debloat`**: Performs the debloating actions (removing apps listed in [assets/txt/debloat.txt](assets/txt/debloat.txt)). Combine this with modes (`-AllUsers`, `-DefaultUser`) to control the debloating scope.
+*   **`-Debloat`**: Performs the debloating actions (removing apps listed in [assets/txt/debloat.txt](assets/txt/debloat.txt)). Combine this with `-AllUsers` to control the debloating scope.
 
     *   **Debloat for current user:**
         ```powershell
-        powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1" -Debloat
+        powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -Debloat
         ```
     *   **Debloat for all current users AND future users:**
         ```powershell
-        powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1" -AllUsers -Debloat
-        ```
-    *   **Debloat for future users only (provisioned apps):**
-        ```powershell
-        powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1" -DefaultUser -Debloat
+        powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -AllUsers -Debloat
         ```
 
 #### Misc Options
 
-*   **`-NoBackups`**: Disables the automatic registry backup creation. **Use with caution.** (Backups are automatically disabled in Windows Sandbox).
+*   **`-NoBackups`**: Disables backups. **Use with caution:** the run can't be undone with `-Restore`. (Backups are automatically disabled in Windows Sandbox).
     ```powershell
-    powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1" -NoBackups
+    powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -NoBackups
     ```
-*   **`-NoWait`**: Do not prompt to continue on script completion..
+*   **`-NoWait`**: Do not prompt to continue on script completion.
     ```powershell
-    powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1" -NoWait
+    powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -NoWait
+    ```
+*   **`-Restore`**: Restore a backup from a previous run. See [Restoring a Backup](#restoring-a-backup).
+    ```powershell
+    powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -Restore
+    ```
+*   **`-Verbose`**: Show every individual change (each registry file, policy and app) instead of a summary.
+    ```powershell
+    powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -Verbose
     ```
 
 ---
@@ -142,34 +134,23 @@ These options change the *scope* of where the tweaks are applied:
 
 *   **Apply tweaks and debloat for ALL current users and remove provisioned apps for future users:**
     ```powershell
-    powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1" -AllUsers -Debloat
-    ```
-
-*   **Apply tweaks to the Default User profile (for future users) and remove provisioned apps:**
-    ```powershell
-    powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1" -DefaultUser -Debloat
-    ```
-
-*   **Apply tweaks to a custom Default User hive:**
-    ```powershell
-    powershell -ExecutionPolicy Bypass -File ".\Tweaks.ps1" -DefaultUser -DefaultUserCustomHive "C:\Data\NTUSER.DAT"
+    powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -AllUsers -Debloat
     ```
 
 ---
 
 ## How Modes Affect Actions
 
-The `-AllUsers` and `-DefaultUser` modes change how certain actions are performed compared to the default (Current User) mode:
+The `-AllUsers` mode changes how certain actions are performed compared to the default (Current User) mode:
 
-| Action                | Default (Current User)                                                              | `-AllUsers`                                                                                                   | `-DefaultUser`                                                                                                     |
-| :-------------------- | :---------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------- |
-| **Registry Tweaks**   | Applies HKCU keys to current user. Applies HKLM keys system-wide.                   | Converts HKCU keys and applies them to *each existing user's* profile. Applies HKLM keys system-wide.       | Converts HKCU keys and applies them to the *Default User's* registry hive (for new users). Applies HKLM keys system-wide. |
-| **Debloat** (`-Debloat`) | Uninstalls specified packages for the *current user*.                               | Uninstalls for *all users* AND removes *provisioned packages* (for new users).                                | Removes *provisioned packages* only (for new users).                                                               |
-| **Notepad Settings**  | Copies [settings.dat](assets/dat//WindowsNotepad/settings.dat) to the *current user's* Notepad settings folder.              | Copies [settings.dat](assets/dat//WindowsNotepad/settings.dat) to *each existing user's* Notepad settings folder.                                      | Copies [settings.dat](assets/dat//WindowsNotepad/settings.dat) to the *Default User's* relative Notepad settings folder (for new users).                    |
-| **OneDrive Removal**  | Runs uninstallers found in *current user's* registry (HKCU).                        | Runs HKCU & HKLM uninstallers. *Notifies* if OneDrive is detected in other user profiles (manual removal needed). | Removes OneDrive setup entry from the *Default User's* registry hive (for new users).                              |
-| **Start Menu Layout** | No action.                                                                          | No action.                                                                                                    | Copies [start2.bin](assets/bin/StartMenu/start2.bin) to the *Default User* profile (for new users).                                                 |
+| Action                | Default (Current User)                                                              | `-AllUsers`                                                                                                   |
+| :-------------------- | :---------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ |
+| **Registry Tweaks**   | Applies HKCU keys to current user. Applies HKLM keys system-wide.                   | Converts HKCU keys and applies them to *each existing user's* profile. Applies HKLM keys system-wide.       |
+| **Debloat** (`-Debloat`) | Uninstalls specified packages for the *current user*.                               | Uninstalls for *all users* AND removes *provisioned packages* (for new users).                                |
+| **Notepad Settings**  | Copies [settings.dat](assets/dat//WindowsNotepad/settings.dat) to the *current user's* Notepad settings folder.              | Copies [settings.dat](assets/dat//WindowsNotepad/settings.dat) to *each existing user's* Notepad settings folder.                                      |
+| **OneDrive Removal**  | Runs uninstallers found in *current user's* registry (HKCU).                        | Runs HKCU & HKLM uninstallers and stops OneDrive installing for *new users*. *Notifies* if OneDrive is detected in other user profiles (manual removal needed). |
 
-**Note:** System-wide settings (like HKLM registry keys, firewall rules, power plans) are generally applied regardless of the chosen mode. The mode primarily dictates how user-specific settings (HKCU registry, user-installed apps, profile files) are handled.
+**Note:** System-wide settings (like HKLM registry keys and Group Policy settings) are generally applied regardless of the chosen mode. The mode primarily dictates how user-specific settings (HKCU registry, user-installed apps, profile files) are handled.
 
 ---
 
@@ -193,7 +174,7 @@ You can easily use this script to initialize a Windows Sandbox environment on la
   <LogonCommand>
     <!-- Command to run the script inside the Sandbox -->
     <!-- Example: Run default tweaks and don't wait -->
-    <Command>powershell.exe -ExecutionPolicy Bypass -File C:\Tweaks\Tweaks.ps1 -NoWait</Command>
+    <Command>powershell.exe -ExecutionPolicy Bypass -File C:\Tweaks\Run.ps1 -NoWait</Command>
   </LogonCommand>
 </Configuration>
 ```
@@ -204,14 +185,25 @@ Save this configuration as a `.wsb` file (e.g., `SandboxTweak.wsb`) and double-c
 
 ## Important Notes
 
-*   **Backups:** The script automatically backs up registry keys it intends to modify to a `backups` subfolder unless `-EnableBackups $false` is used or when run in Windows Sandbox.
+*   **Backups:** Before changing anything, the script saves the current value of each registry setting it changes (and the current local Group Policy) to a `backups` subfolder, unless `-NoBackups` is used or when run in Windows Sandbox. See [Restoring a Backup](#restoring-a-backup).
+*   **Group Policy:** Settings in [assets/txt/policies.txt](assets/txt/policies.txt) (LGPO text format) are applied as local Group Policy using LGPO.exe, alongside any existing local policies. The current local policy is backed up to the same `backups` folder first. Skipped on Windows 11 Home.
 *   **Explorer Restart:** The script temporarily stops `explorer.exe` to ensure certain settings (like taskbar alignment and icon sizes) apply correctly. It will restart Explorer automatically before finishing.
+*   **New Users:** Group Policy settings apply to every user, including users created later. Other per-user tweaks are not applied to new users automatically: once a new user has signed in for the first time, run the script as that user, or run it as an administrator with `-AllUsers`.
 *   **Compatibility:** While designed for Windows 11, some tweaks might work on Windows 10, but this is not tested or guaranteed.
 
-* **Default User Customizations:** When a new user logs in for the first time, Windows runs its own setup process which can overwrite certain settings (like Taskbar Search or Windows Spotlight) previously applied to the Default User template (`NTUSER.DAT`).
+### Restoring a Backup
 
-    <u>Recommendation</u>: For the most reliable results with these types of settings:
-    1.  Allow new users to log in **once** to complete the initial Windows profile creation.
-    2.  **After** that first login, apply your custom settings by either:
-        *   Running this script while logged in as the new user (targets current profile).
-        *   Logging back in as an administrator and using the `-AllUsers` parameter (targets all existing profiles, including the newly initialized one).
+Each run saves a backup in the `backups` folder (one folder per run, named with the date and time). To restore one, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -Restore
+```
+
+Choose a backup from the numbered list (newest first). The script then:
+
+*   **Registry:** puts back each registry value the script changed, and removes values the script added.
+*   **Group Policy:** sets the script's policies (those in [policies.txt](assets/txt/policies.txt)) back to *Not Configured*, using the `Undo Group Policy.txt` file in the backup. Your other local policies are left alone. If you had set any of these yourself before running the script, they will be Not Configured too.
+
+Sign out and back in (or restart) afterwards.
+
+Removed apps, the OneDrive uninstall, Notepad settings, the Public Desktop shortcut and the Microsoft Update setting are not restored.

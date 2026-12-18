@@ -4,57 +4,111 @@
 
 This PowerShell script helps streamline the setup of a fresh Windows 11 installation by applying various customization tweaks, privacy enhancements, and debloating options.
 
+> [!WARNING]
+> **`-Debloat` uninstalls OneDrive.** If you use OneDrive (including Desktop, Documents or Pictures backup), make sure your files are synced and set to *Always keep on this device* first, as online-only files can't be opened once it's removed. `-Restore` does not reinstall it. To debloat but keep OneDrive, add `-KeepOneDrive`.
+
 **⚠️ Important:**
 - This script modifies system settings.
 - **Administrator elevation is required.**
 - Use at your own risk.
-- **Only Windows 11 Pro is officially supported.** Windows 11 Home may not work correctly, and Group Policy settings are skipped on Home.
+- **Only Windows 11 Pro is officially supported.** Windows 11 Home may not work correctly, and the Group Policy settings (marked [`GP`](#features)) are skipped on Home.
 - Backups are enabled by default (except in Windows Sandbox) and can be restored with [`-Restore`](#restoring-a-backup).
+- Your theme and wallpaper are replaced, and clipboard history and Phone Link are turned off. See [Features](#features) for everything that changes.
 
 ## Features
 
-This script performs a range of actions, including:
+Click a section to expand it. Items marked `GP` are applied as local Group Policy ([policies.txt](assets/txt/policies.txt)); they require Windows 11 Pro and are skipped on Home.
 
-*   **UI Customization:**
-    *   Applies the Windows dark theme.
-    *   Align taskbar: left.
-    *   Hides Taskbar Search and Copilot buttons.
-    *   Enables "Show Desktop" on the far right corner of the taskbar.
-    *   Enables "Show Clock in Notification Centre".
-    *   Adds "This PC" icon to the desktop and sets icons to small.
-    *   Configures File Explorer (show hidden files/extensions, hide recent/frequent items, open to This PC).
-    *   Enables "Use the modern run dialogue".
-    *   Enables "End task in taskbar by right click".
-*   **Privacy & Annoyances:**
-    *   Disables automatic installation of recommended Windows Store apps.
-    *   Disables various tracking and advertising features (activity history, advertising ID, tailored experiences, diagnostic data, etc.).
-    *   Disables transmission of typing data.
-    *   Disables tips, suggestions, welcome experience, and Start Menu recommendations.
-    *   Disables suggestions in "timeline".
-    *   Disables Windows Spotlight and "fun facts" on the lock screen.
-    *   Disables Widgets.
-    *   Disables Windows Copilot features (exposed to Group Policy):
-        - Paint: Co-Creator, Generative Fill, Image Creator.
-    *   Disables Copilot+ Recall (and other "WindowsAI" features exposed to Group Policy):
-        - Recall Enablement, Recall Export, AI Data Analysis, ClickToDo, SettingsAgent.
-    *   Disables "Search with AI" in the task bar search box.
-    *   Disables Start Menu suggestions from Windows Store (for apps not currently installed).
-    *   Disables clipboard history.
-*   **System Configuration:**
-    *   Sets Windows Terminal as the default console.
-    *   Disables Fast Startup.
-    *   Enables "Receive updates for other Microsoft Products".
-    *   Disables Windows Update Delivery Optimization (P2P downloads).
-    *   Enable long paths (remove MAX_PATH limitations).
-*   **Debloating & Cleanup (Optional):**
-    *   Removes specified AppX packages (see [assets/txt/debloat.txt](assets/txt/debloat.txt)) using the [`-Debloat`](#debloating) switch.
-    *   Removes the Microsoft Edge shortcut from the Public Desktop.
-    *   Uninstalls OneDrive (scope depends on execution mode).
-*   **Application Settings:**
-    *   Applies custom settings for Notepad:
-        - Misc: Open files in a new window.
-        - Enable: Word wrap, Formatting, Recent Files, Spell Check, Autocorrect.
-        - Disable: Copilot.
+<details>
+<summary><b>Taskbar &amp; Start</b></summary>
+
+- Aligns the taskbar to the left
+- Hides the Search and Copilot buttons
+- Adds "End task" to the taskbar right-click menu
+- Enables the modern Run dialog
+- Enables "Show desktop" in the far right corner
+- Shows the clock in the Notification Centre
+- Turns off Start recommendations, tips and Store app suggestions
+- Stops Windows tracking app launches to improve Start and search
+
+</details>
+
+<details>
+<summary><b>File Explorer &amp; Desktop</b></summary>
+
+- Shows file extensions and hidden files
+- Opens File Explorer to This PC
+- Hides recent files and frequent folders in Quick Access
+- Hides sync provider (e.g. OneDrive) notifications
+- Adds the This PC icon to the desktop and uses small desktop icons
+- Applies the dark theme and matching wallpaper
+- `GP` Turns off online search suggestions in File Explorer
+
+</details>
+
+<details>
+<summary><b>AI &amp; Copilot</b></summary>
+
+- `GP` Turns off Windows Copilot
+- `GP` Turns off Recall, including snapshots and export
+- `GP` Turns off Click to Do and the Settings agent
+- `GP` Turns off Cocreator, Generative Fill and Image Creator in Paint
+- Turns off "Search with AI" in the taskbar search box
+- Turns off Copilot in Notepad
+
+</details>
+
+<details>
+<summary><b>Privacy</b></summary>
+
+- Turns off the advertising ID and tailored experiences
+- Limits diagnostic data to required only
+- Turns off "Improve inking and typing" and typing data collection
+- Stops websites accessing your language list for locally relevant content
+- Turns off clipboard history
+- `GP` Turns off activity history
+
+</details>
+
+<details>
+<summary><b>Suggestions &amp; Notifications</b></summary>
+
+- Stops Windows silently installing suggested Store apps
+- Turns off tips, the welcome experience and "Suggest ways to get the most out of Windows"
+- Turns off suggested content in Settings, timeline suggestions and suggestion notifications
+- Turns off Phone Link, mobile device access and mobile device suggestions
+- `GP` Turns off Widgets, including on the lock screen
+
+</details>
+
+<details>
+<summary><b>Lock Screen</b></summary>
+
+- Turns off Windows Spotlight and "fun facts, tips and tricks"
+- Hides notifications and the status (e.g. weather) widget
+
+</details>
+
+<details>
+<summary><b>System</b></summary>
+
+- Sets Windows Terminal as the default console
+- Turns off Fast Startup
+- Turns on long path support (removes the 260 character limit)
+- Turns on updates for other Microsoft products
+- Turns off Delivery Optimization (peer-to-peer update downloads)
+
+</details>
+
+<details>
+<summary><b>Apps &amp; Cleanup</b></summary>
+
+- Removes the apps listed in [debloat.txt](assets/txt/debloat.txt) (with [`-Debloat`](#debloating))
+- Uninstalls OneDrive with `-Debloat` (skip with `-KeepOneDrive`; scope depends on the [mode](#how-modes-affect-actions))
+- Removes the Microsoft Edge shortcut from the Public Desktop
+- Applies Notepad settings: open files in a new window; word wrap, formatting, recent files, spell check and autocorrect on
+
+</details>
 
 ## Prerequisites
 
@@ -98,7 +152,7 @@ These options change the *scope* of where the tweaks are applied:
 
 #### Debloating
 
-*   **`-Debloat`**: Performs the debloating actions (removing apps listed in [assets/txt/debloat.txt](assets/txt/debloat.txt)). Combine this with `-AllUsers` to control the debloating scope.
+*   **`-Debloat`**: Removes the apps listed in [assets/txt/debloat.txt](assets/txt/debloat.txt) and **uninstalls OneDrive**. Combine this with `-AllUsers` to control the debloating scope.
 
     *   **Debloat for current user:**
         ```powershell
@@ -107,6 +161,10 @@ These options change the *scope* of where the tweaks are applied:
     *   **Debloat for all current users AND future users:**
         ```powershell
         powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -AllUsers -Debloat
+        ```
+    *   **Debloat but keep OneDrive:**
+        ```powershell
+        powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -Debloat -KeepOneDrive
         ```
 
 #### Misc Options
@@ -148,7 +206,7 @@ The `-AllUsers` mode changes how certain actions are performed compared to the d
 | **Registry Tweaks**   | Applies HKCU keys to current user. Applies HKLM keys system-wide.                   | Converts HKCU keys and applies them to *each existing user's* profile. Applies HKLM keys system-wide.       |
 | **Debloat** (`-Debloat`) | Uninstalls specified packages for the *current user*.                               | Uninstalls for *all users* AND removes *provisioned packages* (for new users).                                |
 | **Notepad Settings**  | Copies [settings.dat](assets/dat//WindowsNotepad/settings.dat) to the *current user's* Notepad settings folder.              | Copies [settings.dat](assets/dat//WindowsNotepad/settings.dat) to *each existing user's* Notepad settings folder.                                      |
-| **OneDrive Removal**  | Runs uninstallers found in *current user's* registry (HKCU).                        | Runs HKCU & HKLM uninstallers and stops OneDrive installing for *new users*. *Notifies* if OneDrive is detected in other user profiles (manual removal needed). |
+| **OneDrive Removal** (`-Debloat`) | Runs uninstallers found in *current user's* registry (HKCU).                        | Runs HKCU & HKLM uninstallers and stops OneDrive installing for *new users*. *Notifies* if OneDrive is detected in other user profiles (manual removal needed). |
 
 **Note:** System-wide settings (like HKLM registry keys and Group Policy settings) are generally applied regardless of the chosen mode. The mode primarily dictates how user-specific settings (HKCU registry, user-installed apps, profile files) are handled.
 

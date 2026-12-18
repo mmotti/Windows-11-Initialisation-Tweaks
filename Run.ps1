@@ -19,6 +19,9 @@
     A switch parameter. If present, the script will attempt to debloat Windows by removing packages specified
     within the configuration file.
 
+.PARAMETER KeepOneDrive
+    A switch parameter. Use with -Debloat to keep OneDrive installed.
+
 .PARAMETER Restore
     A switch parameter. Lists the backups by number and restores the one you choose
     (registry values, and the Group Policy settings set back to Not Configured).
@@ -60,8 +63,10 @@ param(
     # Common Parameter (Available in ALL sets, including the default 'CurrentUser' set)
     [Parameter(Mandatory = $false, HelpMessage = "Disable registry backups.")]
     [switch]$NoBackups,
-    [Parameter(Mandatory = $false, HelpMessage = "Debloat apps listed within the configuration file.")]
+    [Parameter(Mandatory = $false, HelpMessage = "Debloat apps listed within the configuration file (and uninstall OneDrive).")]
     [switch]$Debloat,
+    [Parameter(Mandatory = $false, HelpMessage = "Keep OneDrive installed when using -Debloat.")]
+    [switch]$KeepOneDrive,
     [Parameter(Mandatory = $false, HelpMessage = "Disable waiting on exit.")]
     [switch]$NoWait
 )
@@ -189,6 +194,12 @@ try {
         Write-Status -Status INFO -Message "Windows Sandbox detected. Backups are disabled." -Indent 1
     }
 
+    $removeOneDrive = $Debloat -and !$KeepOneDrive
+
+    if ($removeOneDrive) {
+        Write-Status -Status WARN -Message "OneDrive will be uninstalled. Make sure your files are synced and available offline, or re-run with -KeepOneDrive." -Indent 1
+    }
+
     # INITIALISE BACKUPS
 
     if ($global:g_BackupsEnabled -eq $true) {
@@ -283,18 +294,21 @@ try {
     }
 
     # ONEDRIVE REMOVAL
+    # Only with -Debloat, unless -KeepOneDrive is used.
 
     # Modes:
     # CurrentUser: Only run HKCU uninstallers.
     # AllUsers: Run uninstallers found in HKCU and HKLM, and notify of other user installations (if applicable).
 
-    $argParams = @{}
+    if ($removeOneDrive) {
+        $argParams = @{}
 
-    if ($global:g_AllUsers) {
-        $argParams.AllUsers = $true
+        if ($global:g_AllUsers) {
+            $argParams.AllUsers = $true
+        }
+
+        Remove-OneDrive @argParams
     }
-
-    Remove-OneDrive @argParams
 
     # ENABLE MS UPDATE
 

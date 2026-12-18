@@ -4,12 +4,11 @@
 
 .DESCRIPTION
     This script provides several functional and privacy related tweaks to Windows 11.
-    For further information on the script actions, please see: https://github.com/mmotti/Windows-11-Initialisation-Tweaks?tab=readme-ov-file#actions
+    For further information on the script actions, please see: https://github.com/mmotti/Windows-11-Initialisation-Tweaks?tab=readme-ov-file#features
 
-.PARAMETER EnableBackups
-    Enable or disable the creation of backups before applying changes.
-    Default: $true.
-    Default (Windows Sandbox): $false
+.PARAMETER NoBackups
+    A switch parameter. If present, no backups are created (the run can't be undone with -Restore).
+    Backups are always disabled in Windows Sandbox.
 
 .PARAMETER AllUsers
     A switch parameter. If present, the script will attempt to apply relevant settings
@@ -17,7 +16,7 @@
 
 .PARAMETER Debloat
     A switch parameter. If present, the script will attempt to debloat Windows by removing packages specified
-    within the configuration file.
+    within the configuration file, and uninstall OneDrive (unless -KeepOneDrive is used).
 
 .PARAMETER KeepOneDrive
     A switch parameter. Use with -Debloat to keep OneDrive installed.
@@ -48,25 +47,39 @@
 
 [CmdletBinding(DefaultParameterSetName = 'CurrentUser')] # Define the default behaviour set
 param(
-    # Parameter Set: All Users
-    [Parameter(ParameterSetName = 'AllUsers',
-        Mandatory = $false,
+    # Parameter Sets:
+    #   CurrentUser / AllUsers                        - normal runs (-Debloat optional)
+    #   CurrentUserKeepOneDrive / AllUsersKeepOneDrive - -KeepOneDrive, which requires -Debloat
+    #   Restore                                       - restore a backup
+
+    [Parameter(ParameterSetName = 'AllUsers', Mandatory = $true,
         HelpMessage = "Apply settings to all existing user accounts (excluding Default).")]
+    [Parameter(ParameterSetName = 'AllUsersKeepOneDrive', Mandatory = $true)]
     [switch]$AllUsers,
 
-    # Parameter Set: Restore
-    [Parameter(ParameterSetName = 'Restore',
-        Mandatory = $true,
+    [Parameter(ParameterSetName = 'CurrentUser', HelpMessage = "Debloat apps listed within the configuration file (and uninstall OneDrive).")]
+    [Parameter(ParameterSetName = 'AllUsers')]
+    [Parameter(ParameterSetName = 'CurrentUserKeepOneDrive', Mandatory = $true)]
+    [Parameter(ParameterSetName = 'AllUsersKeepOneDrive', Mandatory = $true)]
+    [switch]$Debloat,
+
+    [Parameter(ParameterSetName = 'CurrentUserKeepOneDrive', Mandatory = $true,
+        HelpMessage = "Keep OneDrive installed when using -Debloat.")]
+    [Parameter(ParameterSetName = 'AllUsersKeepOneDrive', Mandatory = $true)]
+    [switch]$KeepOneDrive,
+
+    [Parameter(ParameterSetName = 'Restore', Mandatory = $true,
         HelpMessage = "Restore a backup from a previous run.")]
     [switch]$Restore,
 
-    # Common Parameter (Available in ALL sets, including the default 'CurrentUser' set)
-    [Parameter(Mandatory = $false, HelpMessage = "Disable registry backups.")]
+    # Not used by -Restore.
+    [Parameter(ParameterSetName = 'CurrentUser', HelpMessage = "Disable backups.")]
+    [Parameter(ParameterSetName = 'AllUsers')]
+    [Parameter(ParameterSetName = 'CurrentUserKeepOneDrive')]
+    [Parameter(ParameterSetName = 'AllUsersKeepOneDrive')]
     [switch]$NoBackups,
-    [Parameter(Mandatory = $false, HelpMessage = "Debloat apps listed within the configuration file (and uninstall OneDrive).")]
-    [switch]$Debloat,
-    [Parameter(Mandatory = $false, HelpMessage = "Keep OneDrive installed when using -Debloat.")]
-    [switch]$KeepOneDrive,
+
+    # Common Parameter (available in all sets)
     [Parameter(Mandatory = $false, HelpMessage = "Disable waiting on exit.")]
     [switch]$NoWait
 )
@@ -122,7 +135,7 @@ try {
     $global:g_scriptPath = $scriptPath
     $global:g_scriptParentDir = $scriptParentDir
 
-    $global:g_AllUsers = $PSCmdlet.ParameterSetName -eq "AllUsers"
+    $global:g_AllUsers = $AllUsers.IsPresent
 
     # -Verbose shows per-item detail lines (Write-Status -Detail).
     # Reset the preference so built-in cmdlets don't add their own VERBOSE output.

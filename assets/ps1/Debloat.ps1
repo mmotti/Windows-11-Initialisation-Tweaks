@@ -67,7 +67,8 @@ function Start-Debloat {
 
     $removedCount = 0
 
-    # Only query provisioned packages once (it's slow).
+    # Only query the package lists once (it's slow).
+    $allInstalledPackages = @(Get-AppxPackage @appxPackageArgs -ErrorAction SilentlyContinue)
     $allProvisionedPackages = @()
     if ($PSCmdlet.ParameterSetName -eq "AllUsers") {
         $allProvisionedPackages = @(Get-AppxProvisionedPackage -Online)
@@ -77,33 +78,12 @@ function Start-Debloat {
 
         # Add the wildcards to our trimmed strings.
         $appName = "*$_*"
+        $appRemoved = $false
 
         Write-Status -Status ACTION -Message "Processing: $appName" -Indent 1 -Detail
 
-        # Remove installed packages (current user, or every user in AllUsers mode).
-
-        if ($PSCmdlet.ParameterSetName -in ("CurrentUser", "AllUsers")) {
-
-            $installedPackages = Get-AppxPackage -Name $appName @appxPackageArgs -ErrorAction SilentlyContinue
-
-            if ($installedPackages) {
-                foreach ($package in $installedPackages) {
-                    try {
-                        Remove-AppxPackage -Package $package.PackageFullName @appxPackageArgs -ErrorAction Stop | Out-Null
-                        $removedCount++
-                        Write-Status -Status OK -Message "Removed $($package.Name)." -Indent 1
-                    }
-                    catch {
-                        Write-Status -Status FAIL -Message "Failed to remove $($package.Name). Error: $($_.Exception.Message)" -Indent 1
-                    }
-                }
-            }
-            else {
-                Write-Status -Status OK -Message "Not installed." -Indent 1 -Detail
-            }
-        }
-
-        # Only remove provisioned packages (for new users) when running in AllUsers mode.
+        # Provisioned packages (for new users) first, as Remove-AppxPackage -AllUsers
+        # deprovisions the app too, which made this step fail afterwards.
 
         if ($PSCmdlet.ParameterSetName -eq "AllUsers") {
 
@@ -113,11 +93,17 @@ function Start-Debloat {
                 foreach ($package in $provisionedPackages) {
                     try {
                         Remove-AppxProvisionedPackage -Online -PackageName $package.PackageName -ErrorAction Stop | Out-Null
-                        $removedCount++
+                        $appRemoved = $true
                         Write-Status -Status OK -Message "Removed $($package.DisplayName) (for new users)." -Indent 1
                     }
                     catch {
-                        Write-Status -Status FAIL -Message "Failed to remove $($package.DisplayName) (for new users). Error: $($_.Exception.Message)" -Indent 1
+                        # Only a failure if it's actually still there.
+                        if (Get-AppxProvisionedPackage -Online | Where-Object { $_.PackageName -eq $package.PackageName }) {
+                            Write-Status -Status FAIL -Message "Failed to remove $($package.DisplayName) (for new users). Error: $($_.Exception.Message)" -Indent 1
+                        }
+                        else {
+                            Write-Status -Status OK -Message "$($package.DisplayName) is no longer provisioned." -Indent 1 -Detail
+                        }
                     }
                 }
             }
@@ -125,13 +111,44 @@ function Start-Debloat {
                 Write-Status -Status OK -Message "Not provisioned." -Indent 1 -Detail
             }
         }
+
+        # Installed packages (current user, or every user in AllUsers mode).
+
+        $installedPackages = $allInstalledPackages | Where-Object { $_.Name -like $appName }
+
+        if ($installedPackages) {
+            foreach ($package in $installedPackages) {
+                try {
+                    Remove-AppxPackage -Package $package.PackageFullName @appxPackageArgs -ErrorAction Stop | Out-Null
+                    $appRemoved = $true
+                    Write-Status -Status OK -Message "Removed $($package.Name)." -Indent 1
+                }
+                catch {
+                    # Removing one package can take a related one with it, so check again.
+                    if (Get-AppxPackage -Name $package.Name @appxPackageArgs -ErrorAction SilentlyContinue | Where-Object { $_.PackageFullName -eq $package.PackageFullName }) {
+                        Write-Status -Status FAIL -Message "Failed to remove $($package.Name). Error: $($_.Exception.Message)" -Indent 1
+                    }
+                    else {
+                        Write-Status -Status OK -Message "$($package.Name) is no longer installed." -Indent 1 -Detail
+                    }
+                }
+            }
+        }
+        else {
+            Write-Status -Status OK -Message "Not installed." -Indent 1 -Detail
+        }
+
+        # Count each app once, even if it was removed for new users and installed users.
+        if ($appRemoved) {
+            $removedCount++
+        }
     }
 
     if ($removedCount -eq 0) {
         Write-Status -Status OK -Message "Nothing to remove." -Indent 1
     }
     else {
-        Write-Status -Status OK -Message "$removedCount packages removed." -Indent 1
+        Write-Status -Status OK -Message "$removedCount apps removed." -Indent 1
     }
 }
 

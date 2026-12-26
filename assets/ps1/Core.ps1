@@ -184,8 +184,7 @@ function Get-ActiveUserSessionCount {
         return @($quserOutputLines | Select-Object -Skip 1).Count
     }
     catch {
-        Write-Status -Status FAIL -Message "Unable to determine the number of active user sessions." -Indent 1
-        Write-Status -Status WARN -Message "The -AllUsers parameter requires that you be the sole logged-in user." -Indent 1
+        Write-Status -Status WARN -Message "Couldn't check for other logged-in users. All Users mode needs you to be the only one." -Indent 1
         if (Read-YesNo -Prompt "[>>] Confirm that you are the only logged-in user") {
             return 1
         }

@@ -4,16 +4,15 @@
 
 This PowerShell script helps streamline the setup of a fresh Windows 11 installation by applying various customization tweaks, privacy enhancements, and debloating options.
 
+> [!IMPORTANT]
+> - **Only Windows 11 Pro is officially supported.** Home can't apply Group Policy, so the AI and privacy settings marked `GP` in [Features](#features) (Widgets, Recall, Click to Do, the Settings agent, Paint AI, Copilot, activity history and File Explorer search suggestions) are skipped. The other tweaks and debloat still apply, but some may not work correctly.
+> - **Administrator rights are required.** The script relaunches itself as administrator if needed. Standard (non-admin) accounts can't run it for themselves; run it from an administrator account with `-AllUsers` instead.
+> - Your theme and wallpaper are replaced, and clipboard history and Phone Link are turned off. See [Features](#features) for everything that changes.
+> - The script's settings can be set back to the Windows defaults. See [Restoring Windows Defaults](#restoring-windows-defaults).
+> - Use at your own risk.
+
 > [!WARNING]
 > **Debloating can uninstall OneDrive.** The menu asks first; with switches, `-Debloat` removes it unless you add `-KeepOneDrive`. If you use OneDrive (including Desktop, Documents or Pictures backup), make sure your files are synced and set to *Always keep on this device* first, as online-only files can't be opened once it's removed. Restoring defaults does not reinstall it.
-
-**⚠️ Important:**
-- This script modifies system settings.
-- **Administrator rights are required.** The script relaunches itself as administrator if needed. Standard (non-admin) accounts can't run it for themselves; run it from an administrator account with `-AllUsers` instead.
-- Use at your own risk.
-- **Only Windows 11 Pro is officially supported.** Windows 11 Home may not work correctly, and the Group Policy settings (marked [`GP`](#features)) are skipped on Home.
-- The script's settings can be set back to the Windows defaults. See [Restoring Windows Defaults](#restoring-windows-defaults).
-- Your theme and wallpaper are replaced, and clipboard history and Phone Link are turned off. See [Features](#features) for everything that changes.
 
 ## Features
 
@@ -178,9 +177,6 @@ These work with any of the above, and with the menu:
     ```powershell
     powershell -ExecutionPolicy Bypass -File ".\Run.ps1" -Debloat
     ```
-
----
-
 ## How Modes Affect Actions
 
 The `-AllUsers` mode changes how certain actions are performed compared to the default (Current User) mode:
@@ -193,9 +189,6 @@ The `-AllUsers` mode changes how certain actions are performed compared to the d
 | **OneDrive Removal** (`-Debloat`) | Runs uninstallers found in *current user's* registry (HKCU).                        | Runs HKCU & HKLM uninstallers and stops OneDrive installing for *new users*. *Notifies* if OneDrive is detected in other user profiles (manual removal needed). |
 
 **Note:** System-wide settings (like HKLM registry keys and Group Policy settings) are generally applied regardless of the chosen mode. The mode primarily dictates how user-specific settings (HKCU registry, user-installed apps, profile files) are handled.
-
----
-
 ## Usage with Windows Sandbox
 
 You can easily use this script to initialize a Windows Sandbox environment on launch.
@@ -222,17 +215,14 @@ You can easily use this script to initialize a Windows Sandbox environment on la
 ```
 
 Save this configuration as a `.wsb` file (e.g., `SandboxTweak.wsb`) and double-click it to launch a pre-configured Sandbox instance.
-
----
-
-## Important Notes
+## Notes
 
 *   **Group Policy:** Settings in [assets/txt/policies.txt](assets/txt/policies.txt) (LGPO text format) are applied as local Group Policy using LGPO.exe, alongside any existing local policies. Skipped on Windows 11 Home.
 *   **Explorer Restart:** The script temporarily stops `explorer.exe` to ensure certain settings (like taskbar alignment and icon sizes) apply correctly. It will restart Explorer automatically before finishing.
 *   **New Users:** Group Policy settings apply to every user, including users created later. Other per-user tweaks are not applied to new users automatically: once a new user has signed in for the first time, run the script as that user if they're an administrator, or from an administrator account with `-AllUsers`.
 *   **Compatibility:** While designed for Windows 11, some tweaks might work on Windows 10, but this is not tested or guaranteed.
 
-### Restoring Windows Defaults
+## Restoring Windows Defaults
 
 To set everything the script changes back to how Windows ships, run:
 

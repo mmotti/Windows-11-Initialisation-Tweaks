@@ -129,8 +129,14 @@ try {
 
     $edition = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').EditionID
     $isHome = $edition -like 'Core*'
+    $editionName = if ($isHome) { "Home" } elseif ($edition -like 'Professional*') { "Pro" } else { $edition }
 
     Write-Host "Windows 11 Initialisation Tweaks" -ForegroundColor Cyan
+
+    # Make the Home limitation clear before anything is chosen.
+    if ($isHome) {
+        Write-HomeEditionNotice
+    }
 
     # MENU / SWITCHES
 
@@ -164,7 +170,7 @@ try {
     $changesSettings = $options.Tweaks -or $options.RestoreDefaults
 
     Assert-Prerequisites
-    Write-RunHeader -Edition $edition -Options $options
+    Write-RunHeader -Edition $editionName -Options $options
 
     # PREPARE
 
@@ -182,8 +188,8 @@ try {
     }
 
     # Home doesn't support local Group Policy.
-    if ($isHome) {
-        Write-Status -Status WARN -Message "Windows 11 Home is not officially supported. Group Policy settings will be skipped and some tweaks may not work correctly." -Indent 1
+    if ($isHome -and $changesSettings) {
+        Write-Status -Status WARN -Message "Windows 11 Home: the Group Policy settings will be skipped." -Indent 1
     }
 
     # Already shown by the menu.

@@ -1,3 +1,12 @@
+function Write-HomeEditionNotice {
+    $policyFile = Join-Path $global:g_scriptParentDir "assets\txt\policies.txt"
+    $policyCount = @(Get-Content -Path $policyFile -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*(Computer|User)\s*$' }).Count
+
+    Write-Host
+    Write-Status -Status WARN -Message "Windows 11 Home is not officially supported."
+    Write-Status -Status WARN -Message "Home can't apply Group Policy, so the $policyCount AI and privacy policies (marked GP in the README) will be skipped. The other registry tweaks and debloat still apply."
+}
+
 function Get-Lgpo {
     # Downloads LGPO.exe to bin if it's not already there.
     # Returns $null if it can't be downloaded or isn't signed by Microsoft.
